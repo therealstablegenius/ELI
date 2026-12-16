@@ -122,10 +122,44 @@ def check(url, browser):
     print('Local Worker passed: cover, touch, audio engine, free library, cross-device recall, revisions, sign-out, tenant isolation, closed checkout.')
 
 
+def check_capture_controls(url, browser):
+    # Synthetic inputs only. Changing tabs before Home must bring back the controls.
+    for tab, start, end, active in [
+        (1, "record()", "record()", "recorder?.state === 'recording'"),
+        (8, "vocal()", "vrec?.stop()", "vrec?.state === 'recording'"),
+        (10, "cam()", "endFeed()", "camStream?.active"),
+    ]:
+        p = browser.new_page()
+        try:
+            p.goto(url)
+            p.locator('#enterStudio').click()
+            p.locator('#tabs button').nth(tab).click()
+            p.evaluate("() => " + start)
+            assert p.evaluate(active)
+            p.locator('#tabs button').first.click()
+            p.locator('#coverBtn').click()
+            expect(p.locator('#sleeve')).to_be_hidden()
+            stop = p.locator(f'button[onclick="{end}"]')
+            expect(stop).to_be_focused()
+            stop.click()
+            if tab != 10:
+                expect(p.locator('#msg')).to_contain_text('Take loaded' if tab == 1 else 'Vocal take')
+            assert not p.evaluate(active)
+            assert not p.evaluate("[...studioInputs.values()].some(s => s.active)")
+            p.locator('#coverBtn').click()
+            expect(p.locator('#sleeve')).to_be_visible()
+        finally:
+            p.close()
+    print('Home keeps active microphone and camera controls visible until capture ends.')
+
+
 if __name__ == '__main__':
     with local_server() as address, sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.environ['CHROME'],args=['--no-sandbox'])
+        browser = pw.chromium.launch(executable_path=os.environ['CHROME'],args=[
+            '--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'
+        ])
         try:
             check(address,browser)
+            check_capture_controls(address,browser)
         finally:
             browser.close()

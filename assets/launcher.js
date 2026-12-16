@@ -34,7 +34,21 @@
   }
   el('enterStudio').onclick=()=>deskView()
   el('coverBtn').onclick=()=>{
+    // Never cover the recording controls or discard a take to show the launcher.
+    const guide=(tab, action, message)=>{
+      if(page!==tab)switchTo(tab)
+      desk.querySelector('button[onclick="'+action+'"]')?.focus()
+      say(message)
+    }
+    if(vrec?.state==='recording')return guide(8,'vrec?.stop()','Select End take in Vocals before going home.')
+    if(recorder?.state==='recording')return guide(1,'record()','Select End take in Sample before going home.')
+    if(pgRecorder?.state==='recording')return guide(10,'recordPG()','Select End PGM before going home.')
+    if(camStream?.active)return guide(10,'endFeed()','Select Clear in Blueback to turn off the camera before going home.')
+    if(pendingInputs.size || [...studioInputs.values()].some(stream=>stream.active))
+      return say('Finish the device request or capture before going home.')
     stop()
+    if(preview){preview.stop();preview=null}
+    for(const media of desk.querySelectorAll('audio,video'))media.pause()
     desk.hidden=true
     home.hidden=false
     window.scrollTo(0,0)

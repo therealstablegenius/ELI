@@ -2114,6 +2114,25 @@ function startCapture(node, source, channels, onBlock) {
     },
   };
 }
+// Include the permission prompt and the interval before the recording worklet starts.
+// Keep only the current input of each type. A second click must not orphan a stream.
+const pendingInputs = new Set(), studioInputs = new Map();
+async function openStudioInput(constraints) {
+  const kind = constraints.video ? "camera" : "microphone";
+  if (pendingInputs.has(kind) || studioInputs.get(kind)?.active)
+    throw Error("The " + kind + " is already in use.");
+  pendingInputs.add(kind);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    studioInputs.set(kind, stream);
+    stream.addEventListener("inactive", () => {
+      if (studioInputs.get(kind) === stream) studioInputs.delete(kind);
+    }, {once: true});
+    return stream;
+  } finally {
+    pendingInputs.delete(kind);
+  }
+}
 function captureConstraints(extra = {}) {
   let p = !!soundPrefs.processing; // music capture: browser voice processing off unless enabled
   return { audio: { ...extra, echoCancellation: p, noiseSuppression: p, autoGainControl: p } };
@@ -2142,7 +2161,7 @@ async function calibrateLatency(opts = {}) {
   try {
     stop();
     if (!opts.route) {
-      stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
+      stream = await openStudioInput(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
       src = ctx.createMediaStreamSource(stream);
     }
     node = await captureNode(1);
@@ -2268,7 +2287,7 @@ async function record() {
   let i = selected,
     stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ channelCount: channels }));
+    stream = await openStudioInput(captureConstraints({ channelCount: channels }));
     let node = await captureNode(channels);
     if (!node) return recordCompressed(stream, i);
     let src = ctx.createMediaStreamSource(stream),
@@ -2286,9 +2305,8 @@ async function record() {
       async stop() {
         if (recorder.state !== "recording") return;
         recorder.state = "inactive";
-        let take = await cap.stop();
-        stream.getTracks().forEach((t) => t.stop());
         try {
+          const take = await cap.stop().finally(() => stream.getTracks().forEach(t => t.stop()));
           if (!live) throw Error("Threshold not reached");
           if (take.channels[0].length < 256) throw Error("Take too short");
           backup();
@@ -2354,6 +2372,7 @@ async function recordCompressed(stream, i) {
     say(live ? "Recording" : "Armed • waiting for signal");
     render();
   } catch (e) {
+    stream.getTracks().forEach(t => t.stop());
     say("Input unavailable • " + e.message);
   }
 }
@@ -2850,7 +2869,7 @@ setInterval(() => {
     pads.length &&
     !running &&
     !vrec &&
-    !recorder?.stream.active
+    recorder?.state !== "recording" && !studioInputs.get("microphone")?.active && !pendingInputs.has("microphone")
   )
     save(true);
 }, 30000);
@@ -2930,7 +2949,7 @@ function studio() {
 }
 async function inputs() {
   try {
-    let stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    let stream = await openStudioInput({ audio: true });
     stream.getTracks().forEach((t) => t.stop());
     devices = (await navigator.mediaDevices.enumerateDevices()).filter(
       (d) => d.kind === "audioinput",
@@ -2945,12 +2964,12 @@ async function inputs() {
 // zero (engine-reported start frame). opts.source (tests) replaces the mic.
 let lastTake = null;
 async function vocal(opts = {}) {
-  if (vrec) return;
+  if (vrec || pendingInputs.has("microphone")) return;
   init();
   let stream = null;
   try {
     stop();
-    if (!opts.source) stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
+    if (!opts.source) stream = await openStudioInput(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
     let nch = stream?.getAudioTracks()[0]?.getSettings?.().channelCount === 1 || opts.mono ? 1 : 2,
       node = await captureNode(nch);
     if (!node) return vocalCompressed(stream);
@@ -2968,12 +2987,13 @@ async function vocal(opts = {}) {
       async stop() {
         if (vrec?.state !== "recording") return;
         vrec.state = "inactive";
-        let take = await cap.stop();
-        monitor?.disconnect();
-        stream?.getTracks().forEach((t) => t.stop());
-        stop();
-        vrec = null;
         try {
+          const take = await cap.stop().finally(() => {
+            stream?.getTracks().forEach(t => t.stop());
+            monitor?.disconnect();
+            stop();
+            vrec = null;
+          });
           if (take.channels[0].length < 256) throw Error("Take too short");
           let zero = transportFrame ?? fallback ?? take.first,
             ms = ((take.first - lat - zero) / ctx.sampleRate) * 1000;
@@ -3029,6 +3049,9 @@ async function vocalCompressed(stream) {
     render();
     say("Recording • Vocals → End take");
   } catch (e) {
+    stream?.getTracks().forEach(t => t.stop());
+    monitor?.disconnect();
+    vrec = null;
     say(e.message);
   }
 }
@@ -3831,7 +3854,22 @@ let cueName='',pgName='',camStream,linkTimer,cutLog=[],pgRecorder,feedURLs=[],ta
 function choose(i){init();changeBank(i);syncEngine()}
 function nudge(d){bpm=clamp(bpm+d,40,240);render();touchUpdate()}
 function tapTempo(){let t=performance.now();if(t-taps.at(-1)>1500)taps=[];taps.push(t);if(taps.length>5)taps.shift();if(taps.length>1){bpm=clamp(Math.round(60000*(taps.length-1)/(t-taps[0])),40,240);nudge(0)}}
-async function cam(){try{camStream?.getTracks().forEach(t=>t.stop());camStream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});let v=$('pv');v.srcObject=camStream;cueName='Camera';$('pvlabel').textContent='PVW • Camera';await v.play()}catch(e){say(e.message)}}
+async function cam() {
+  if (pendingInputs.has("camera")) return;
+  let stream;
+  try {
+    camStream?.getTracks().forEach(t => t.stop());
+    camStream = stream = await openStudioInput({video:true,audio:false});
+    const v = $("pv");
+    v.srcObject = stream;
+    cueName = "Camera";
+    $("pvlabel").textContent = "PVW • Camera";
+    await v.play();
+  } catch (e) {
+    stream?.getTracks().forEach(t => t.stop());
+    say(e.message);
+  }
+}
 function cue(){let f=$('picker');f.value='';f.multiple=false;f.accept='video/*';f.onchange=async()=>{let b=f.files[0];if(!b)return;let v=$('pv');v.srcObject=null;v.src=URL.createObjectURL(b);feedURLs.push(v.src);v.loop=true;cueName=b.name;$('pvlabel').textContent='PVW • '+cueName.slice(0,16);try{await v.play()}catch(e){say(e.message)}};f.click()}
 function cutLocal(){let p=$('pv'),g=$('pg');if(p.readyState<2)return say('Cue a file or camera first');if(pgRecorder?.state==='recording')return say('End the current take before cutting')
 let a=p.parentElement,b=g.parentElement;p.id='pg';g.id='pv';a.append(g);b.append(p);p.play().catch(()=>{});if(g.readyState>=2)g.play().catch(()=>{});[cueName,pgName]=[pgName,cueName];$('pglabel').textContent='PGM • '+pgName.slice(0,16);$('pvlabel').textContent='PVW • '+(cueName||'LOCAL').slice(0,16);cutLog.push({source:pgName,time:ctx.currentTime,pattern:pattern+1,step:currentStep+1,bpm});say('Local program • '+pgName)}
