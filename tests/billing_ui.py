@@ -124,6 +124,10 @@ with sync_playwright() as pw:
     assert "ZIP support could not load" in err, err
     t.unroute("**/assets/fflate.js")
     assert t.evaluate("loadFflate().then(f=>typeof f.unzipSync)") == "function"
+    t.evaluate("switchTo(7)"); assert t.locator("#panel button:text-is('Cloud')").count() == 1
+    assert t.evaluate("eliHost.cloud() && !eliHost.entitled() && !eliHost.customer() && eliHost.plan().trial_days===7")
+    t.evaluate("window.__ELI_ASSETS__={'assets/cloud.js':'assets/cloud.0123abcd.js'}")
+    assert t.evaluate("eliAsset('cloud.js')") == "assets/cloud.0123abcd.js"
     t.evaluate("skin(3)"); t.wait_for_timeout(200)
     assert sum("panel" in u for u in reqs) == 2 and any("panel3.webp" in u for u in reqs)
     c.close()
@@ -282,6 +286,8 @@ with sync_playwright() as pw:
         t.evaluate("switchTo(11);upgrade();chooseTrack(50)")
         assert t.evaluate("!cloudMode && allow64 && limit===64 && bank===50 && !document.querySelector('#studioBtn,#plans')")
         assert not any("/api/" in u or "fflate" in u for u in reqs), reqs
+        t.evaluate("switchTo(7)"); assert t.locator("#panel button:text-is('Cloud')").count() == 0
+        assert t.evaluate("!eliHost.cloud() && eliHost.entitled() && eliAsset('cloud.js')==='assets/cloud.js'")
         c.close()
     print("PASS local build unchanged")
     assert not errors, errors

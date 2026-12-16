@@ -208,6 +208,38 @@ const $ = (id) => document.getElementById(id),
   ],
   kits = ["Warehouse", "Dust", "Chrome", "Sub"],
   keys = "zxcvasdfqwer1234";
+// Lazy scripts under assets/. eliAsset maps a plain name to the URL the cloud build published (window.__ELI_ASSETS__,
+// injected by cloudflare/build.mjs); opened locally it is just assets/<name>.
+function eliAsset(name) {
+  let path = "assets/" + String(name).replace(/^assets\//, ""), map = window.__ELI_ASSETS__;
+  return (map && (map[path] || map[path.slice(7)])) || path;
+}
+const scriptLoads = {};
+function loadScript(url) {
+  return (scriptLoads[url] ||= new Promise((resolve, reject) => {
+    let s = document.createElement("script");
+    s.src = url;
+    s.onload = () => resolve();
+    s.onerror = () => { delete scriptLoads[url]; s.remove(); reject(Error("Could not load " + url.split("/").pop() + " • check the connection")); };
+    document.head.append(s);
+  }));
+}
+const loadAsset = (name) => loadScript(eliAsset(name));
+// The one host object handed to lazily loaded modules: module.mount(container, eliHost). Safe to call at any time.
+const eliHost = Object.freeze({
+  cloud: () => !!document.querySelector("meta[name=eli-cloud]"),
+  entitled: () => { try { return allow64 } catch { return false } },
+  customer: () => { try { return !!studioPlan?.customer } catch { return false } },
+  plan: () => { try { return studioPlan ? structuredClone(studioPlan) : null } catch { return null } },
+  openPlans: () => openPlans(),
+  say: (text) => say(String(text)),
+  snapshot: () => snapshot(),
+  openProject: (d) => openProject(d),
+  download: (data, name) => download(data, name),
+  markSaved: () => { dirty = false },
+  asset: eliAsset,
+  load: loadAsset,
+});
 let ctx,
   voices = new Set(),
   sounds = [],
@@ -781,6 +813,7 @@ function render() {
       row(
         btn("Portable copy", "disk('portable')"),
         btn("Open file", "file('project')"),
+        ...(document.querySelector('meta[name=eli-cloud]') ? [btn("Cloud","openCloud()")] : []),
       ) +
       (local
         ? row(
@@ -1330,7 +1363,7 @@ function encode(b) {
   return btoa(s);
 }
 let cache = new WeakMap();
-function snapshot() {
+function snapshot(audioRef) {
   init();
   let ids = [
       ...new Set(
@@ -1371,6 +1404,7 @@ function snapshot() {
     raw,
     samples: ids.map((id) => {
       let b = pool[id];
+      if (audioRef) return audioRef(b);
       if (!cache.has(b)) cache.set(b, encode(b));
       return cache.get(b);
     }),
@@ -1392,7 +1426,7 @@ async function save(auto = false) {
       let result = await api("save", { state, name: projectName, auto,expected:revision }); revision=result.revision;
       say("Saved • " + result.path);
       dirty = false;
-    } else {await libraryIO("beat:"+projectName,state);say("Saved in this browser • "+projectName);dirty=false}
+    } else {await libraryIO("beat:"+projectName,{...state,cloudBase});say("Saved in this browser • "+projectName);dirty=false}
   } catch (e) {
     say("Save failed • " + e.message);
   }
@@ -1438,6 +1472,7 @@ async function openProject(d) {
     ),
   );
   stop();
+  cloudBase = null;
   pool = buffers;
   if(settings)({limit,master,velocity,strips,notes,inChannel,fixed}=settings)
   else {limit=16;strips=range(64).map(trackDefaults);notes=range(16).map(i=>36+i)}
@@ -1477,6 +1512,7 @@ async function disk(action) {
     if (action === "name") {
       let v = prompt("Project folder name", projectName);
       if (v && /^[A-Za-z0-9 _-]{1,60}$/.test(v)) {
+        if (v !== projectName) cloudBase=null;
         projectName = v;revision=0;
         dirty = false;
       }
@@ -1902,7 +1938,49 @@ async function libraryIO(key,value){
  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("ELI-studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("library");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
  try{return await new Promise((resolve,reject)=>{const tx=db.transaction("library",value===undefined?"readonly":"readwrite"),s=tx.objectStore("library"),q=value===undefined?s.get(key):s.put(value,key);tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)})}finally{db.close()}
 }
-async function recallBrowser(){try{init();let data=await libraryIO("beat:"+projectName);if(!data)throw Error("No saved beat named "+projectName);await openProject(data);say("Recalled "+projectName)}catch(e){say(e.message)}}
+async function recallBrowser(){try{
+ init()
+ const data=await libraryIO("beat:"+projectName)
+ if(!data)throw Error("No saved beat named "+projectName)
+ const link=data.cloudToken&&await libraryIO('cloud:'+data.cloudToken)
+ await openProject(data)
+ cloudBase=link||data.cloudBase||null
+ say("Recalled "+projectName)
+}catch(e){say(e.message)}}
+let cloudBase=null
+async function openCloud(){
+ if(!document.querySelector('meta[name=eli-cloud]'))return
+ try{
+  await loadAsset('cloud.js')
+  const dialog=document.createElement('dialog')
+  document.body.append(dialog)
+  dialog.onclose=()=>{window.ELICloud.unmount();dialog.remove()}
+  window.ELICloud.mount(dialog,{
+   ...eliHost,
+   async exportPortable(prepare){
+    const title=projectName, base=cloudBase, state=snapshot(b=>b)
+    const {data,blob,hash}=await prepare(state,{wav,encode,clamp})
+    const token=crypto.randomUUID()
+    await libraryIO('beat:'+title,{...data,cloudBase:base,cloudToken:token})
+    return {title,blob,hash,revision,base,async commit(link){
+     if(projectName===title&&cloudBase===base){
+      cloudBase=link
+      await libraryIO('cloud:'+token,link)
+     }
+    }}
+   },
+   async importPortable(bytes,title,link){
+    const data=JSON.parse(new TextDecoder().decode(bytes))
+    if(await libraryIO('beat:'+title)) title=title.slice(0,50)+' '+crypto.randomUUID().slice(0,8)
+    await openProject(data)
+    projectName=title;cloudBase=link
+    await libraryIO('beat:'+title,{...data,cloudBase})
+    render()
+   }
+  })
+  dialog.showModal()
+ }catch(e){say('Cloud unavailable • '+e.message)}
+}
 async function browserClip(file,ext){
  if(!/^(mp4|m4v|mov|mkv|webm)$/.test(ext))throw Error("Use MP4 or WebM")
  const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),x=>x.toString(16).padStart(2,"0")).join("")+"."+ext
@@ -2118,11 +2196,10 @@ function chooseTrack(x){if(x>=limit)return upgrade();choose(x)}
 // Every asset URL is a complete literal here so cloudflare/build.mjs can rewrite it. Only the active skin is fetched.
 const ASSETS={fflate:'assets/fflate.js',panels:['assets/panel0.webp','assets/panel1.webp','assets/panel2.webp','assets/panel3.webp']}
 function skin(i){i=ASSETS.panels[i]?i:0;document.body.style.setProperty('--skin','url("'+ASSETS.panels[i]+'")');try{localStorage.eliSkin=i}catch{}}
-let fflateLoad=null
 function loadFflate(){
  // ZIP support loads on first use so it stays out of the first paint. A failed load can be retried.
  if(window.fflate)return Promise.resolve(window.fflate)
- return fflateLoad||=new Promise((resolve,reject)=>{let s=document.createElement('script');s.src=ASSETS.fflate;s.onload=()=>window.fflate?resolve(window.fflate):s.onerror();s.onerror=()=>{fflateLoad=null;s.remove();reject(Error('ZIP support could not load • check the connection or import the audio files directly'))};document.head.append(s)})
+ return loadScript(ASSETS.fflate).then(()=>{if(!window.fflate)throw Error();return window.fflate}).catch(()=>{throw Error('ZIP support could not load • check the connection or import the audio files directly')})
 }
 function midiSend(b,i,v){
  if(!sendNotes||!output||!audible(b)||banks[b]?.[i]?.mute)return
