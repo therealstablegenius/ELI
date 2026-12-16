@@ -286,6 +286,87 @@ class TestEntrypointCLI(unittest.TestCase):
                 if proc.stderr:
                     proc.stderr.close()
 
+    def test_print_config_redacts_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {
+                "ELI_HOME": tmp,
+                "ELI_TENANT": "studio_a",
+                "ELI_LOG": "info",
+                "ELI_BLUEBACK_TOKEN": "bb_super_secret_token_999",
+                "ELI_STRIPE_KEY": "sk_live_never_show_this",
+                "ELI_STRIPE_WEBHOOK": "whsec_never_show_this",
+                "ELI_REGISTRATION": "reg_secret_value_123",
+                "AWS_SECRET_ACCESS_KEY": "aws_secret_never_show",
+                "GITHUB_TOKEN": "ghp_never_show_this",
+            }
+            proc = _run_cli(["main.py", "--print-config"], env=env)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            combined = proc.stdout + proc.stderr
+            for secret_val in (
+                "bb_super_secret_token_999",
+                "sk_live_never_show_this",
+                "whsec_never_show_this",
+                "reg_secret_value_123",
+                "aws_secret_never_show",
+                "ghp_never_show_this",
+            ):
+                self.assertNotIn(secret_val, combined)
+
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["profile"], "local")
+            self.assertEqual(data["tenant"], "studio_a")
+            self.assertEqual(data["log_level"], "info")
+            self.assertEqual(data["secrets"]["ELI_BLUEBACK_TOKEN"], "[REDACTED]")
+            self.assertEqual(data["secrets"]["ELI_STRIPE_KEY"], "[REDACTED]")
+            self.assertEqual(data["secrets"]["AWS_SECRET_ACCESS_KEY"], "[REDACTED]")
+            self.assertEqual(data["secrets"]["GITHUB_TOKEN"], "[REDACTED]")
+            self.assertIsNone(data["secrets"]["AWS_ACCESS_KEY_ID"])
+
+    def test_hosted_non_default_port_syncs_origin_and_root(self):
+        """Regression test for stale module-level origin/root when hosted.py runs with --port."""
+        import types
+        from core.startup import _serve_hosted, create_eli_runtime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            team_dir = Path(tmp) / "teams"
+            fake_hosted = types.SimpleNamespace(
+                app=object(),
+                origin="http://127.0.0.1:8754",
+                root=Path("/stale/path"),
+            )
+
+            class _FakeServer:
+                effective_port = 9012
+
+                def run(self):
+                    return None
+
+                def close(self):
+                    return None
+
+            fake_waitress_server = types.SimpleNamespace(
+                create_server=lambda app, host, port, max_request_body_size: _FakeServer()
+            )
+            fake_waitress = types.SimpleNamespace(server=fake_waitress_server)
+
+            env = {"ELI_TEAM_HOME": str(team_dir)}
+            with mock.patch.dict(os.environ, env, clear=False):
+                os.environ.pop("ELI_TEAM_ORIGIN", None)
+                with mock.patch("importlib.util.find_spec", return_value=object()):
+                    runtime = create_eli_runtime("hosted", port=9012)
+                with mock.patch.dict(
+                    sys.modules,
+                    {
+                        "waitress": fake_waitress,
+                        "waitress.server": fake_waitress_server,
+                    },
+                ):
+                    rc = _serve_hosted(runtime, hosted_module=fake_hosted)
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(fake_hosted.origin, "http://127.0.0.1:9012")
+            self.assertEqual(fake_hosted.root, team_dir)
+
 
 if __name__ == "__main__":
     unittest.main()
