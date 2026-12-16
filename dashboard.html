@@ -8,5 +8,5 @@
 {% for file in (root / t.id).glob('*/project.json') %}<a href="{{url_for('studio',t=t.id,name=file.parent.name)}}">{{file.parent.name}}</a>{% endfor %}
 <form onsubmit="location.href='/studio/{{t.id}}/'+encodeURIComponent(this.elements.beat.value);return false"><input name=beat required pattern="[A-Za-z0-9 _\-]{1,60}" placeholder="Beat name"><button>Open studio</button></form>
 {% if t.owner==user %}<form method=post action="/invite/{{t.id}}"><button>Create invite</button></form>{% if billing %}<form method=post action="/billing/{{t.id}}"><button>Manage subscription</button></form>{% endif %}{% endif %}</section>{% endfor %}
-<h3>Active devices</h3>{% for d in devices %}<form method=post action=/revoke>{{d.label or 'Browser'}}<button name=token value="{{d.token}}">Revoke</button></form>{% endfor %}<form method=post action=/revoke><button>Sign out</button></form>{% endif %}
+<h3>Active devices</h3>{% for d in devices %}<form method=post action=/revoke>{{d.label or 'Browser'}}<button name=token value="{{d.token}}">Revoke</button></form>{% endfor %}<form method=post action=/revoke><button>Sign out</button></form><form method=post action=/revoke><button name=all value=1>Sign out everywhere</button></form>{% endif %}
 </html>
