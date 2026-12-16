@@ -1,0 +1,12 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>ELI • Workspaces</title>
+<style>body{background:#101d23;color:#eee9dc;font:16px system-ui;margin:5vh auto;max-width:780px;padding:16px}h1{font-style:italic;border-bottom:3px solid #dc5141;padding-bottom:12px}section{background:#20333b;padding:18px;border-radius:12px;margin:15px 0}form{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}button,input,a{border:0;font:inherit;padding:12px;border-radius:6px}button,a{background:#ffaf77;color:#161921;cursor:pointer;display:inline-block;margin:3px}small{color:#90deca}</style>
+<h1>ELI V53　<small>Studio</small></h1>
+{% if not user %}<section><h2>Access your workspace</h2>New members need an invitation. Returning members can leave the code blank.
+<form method=post action=/login><input required name=login placeholder="Username" pattern="[a-zA-Z0-9_-]{3,40}"><input required name=password type=password minlength=12 placeholder="Password • 12+ characters"><input name=invite type=password placeholder="Registration code"><input name=label placeholder="Device name"><button>Continue</button></form></section>
+{% else %}
+{% for t in teams %}<section><small>{{t.plan}}</small><h2>{{t.title}}</h2>
+{% for file in (root / t.id).glob('*/project.json') %}<a href="{{url_for('studio',t=t.id,name=file.parent.name)}}">{{file.parent.name}}</a>{% endfor %}
+<form onsubmit="location.href='/studio/{{t.id}}/'+encodeURIComponent(this.elements.beat.value);return false"><input name=beat required pattern="[A-Za-z0-9 _\-]{1,60}" placeholder="Beat name"><button>Open studio</button></form>
+{% if t.owner==user %}<form method=post action="/invite/{{t.id}}"><button>Create invite</button></form>{% if billing %}<form method=post action="/billing/{{t.id}}"><button>Manage subscription</button></form>{% endif %}{% endif %}</section>{% endfor %}
+<h3>Active devices</h3>{% for d in devices %}<form method=post action=/revoke>{{d.label or 'Browser'}}<button name=token value="{{d.token}}">Revoke</button></form>{% endfor %}<form method=post action=/revoke><button>Sign out</button></form>{% endif %}
+</html>

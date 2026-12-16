@@ -1,5 +1,7 @@
 # ELI V53 Workstation
 
+[Team server and billing setup](TEAMS.md) • Browser edition supports device-local saves and WebM export. Use the desktop server for FFmpeg MP4 rendering.
+
 **ELI** is a unified, local-first audio production and music-video workstation anchored in the timing discipline of the **NEC V53** (MPC3000) and the sampling/chopping workflows of the **Roland MV-8000/8800**. Built to run natively offline on local storage with zero cloud dependency, ELI supports 16-pad triggering, sample auto-chop, beat sequencing, vocal recording, timeline video editing, and **Waveshare** touch control—augmented by **Ollama** assistance, **Axiom0** invariant validation and state logging, cross-project/GitHub asset pulling, and an optional **AWS** backend for cloud sync and heavy batch compute.
 
 **Howard Rice Media · Embedded Logic & Instrument · prototype 0.1**

@@ -37,6 +37,7 @@ footer,footer output{color:#282931;font:bold 12px Arial;line-height:1.5}
 #blue h3{margin:0;letter-spacing:1.5px;font-size:14px;color:#98ebdb}
 @media(max-height:680px) and (min-width:711px){main{padding:7px;margin:0}section{gap:10px;margin:10px 0 4px}article{height:calc(100dvh - 213px);min-height:243px;border-width:5px;padding:6px}nav{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));padding-bottom:4px}nav button{min-width:0;padding:3px;font-size:10px}#pads{gap:7px;padding:6px}header{margin-bottom:4px;padding-bottom:5px}#steps{grid-template-columns:repeat(8,1fr)}#steps button{min-height:36px}article>*{margin-bottom:3px}.grid input{min-height:32px}#pads button{font-size:12px}#pads small{margin-bottom:2px}}
 @media(max-width:710px){main{padding:7px}section{grid-template-columns:1fr}#deck{height:365px}nav{display:grid;grid-template-columns:repeat(4,1fr)}article{height:365px}#pads{gap:7px}#banks{font-size:10px}.rail button{font-size:10px}header strong{font-size:23px}#meter{font-size:14px}#pads button{padding:5px}}
+@media(max-width:710px){#deck{grid-row:1}nav{display:flex;flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px}nav button{flex:none}header strong small{display:none}#deck{height:325px}section{gap:10px}#pads button{font-size:12px}header button{font-size:11px}#deck{position:relative}}
 </style>
 <main><header><strong>ELI <em>V53</em><small>PRODUCTION STUDIO</small></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
 <nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=blue>
@@ -48,7 +49,7 @@ footer,footer output{color:#282931;font:bold 12px Arial;line-height:1.5}
 </div></article>
 <div class=rail><button onclick="nudge(-1)">−</button><output id=tempo>94 BPM</output><button onclick="nudge(1)">+</button><button onclick="tapTempo()">Tap</button><button onclick="switchTo(10)">Monitor</button></div></div>
 <div id=deck><div id=banks>PAD BANK <button onclick="choose(0)">A</button><button onclick="choose(1)">B</button><button onclick="choose(2)">C</button><button onclick="choose(3)">D</button></div><div id=pads></div></div></section>
-<footer><output id=msg role=status>Tap a pad or play the demo • Save before closing</output><span>HOWARD RICE MEDIA　/　01</span></footer>
+<footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span>HOWARD RICE MEDIA　/　01</span></footer>
 <input hidden type=file id=picker></main>
 <script type="text/plain" id=processor>
 // 480 PPQN. Swing positions are rounded to a 96 PPQN lattice.
@@ -443,13 +444,13 @@ function schedule() {
 }
 async function start(resume = false) {
   init();
-  if (!engine && ctx.audioWorklet) await new Promise((r) => setTimeout(r, 60));
+  const requestRun=runId;if (!engine && ctx.audioWorklet) await new Promise((r) => setTimeout(r, 60)); if(requestRun!==runId)return;
   if (running) return;
   running = true;
   history = [];
   if (!resume) pos = clock = 0;
   next = ctx.currentTime + 0.03;
-  $("play").textContent = "Ⅱ Pause";
+  $("play").textContent = "↻ Playing";
   if (mode === 2) {
     say("Waiting for incoming MIDI clock");
     return;
@@ -548,6 +549,7 @@ const btn = (name, cmd, cls = "") =>
       .join("") +
     "</select>";
 function render() {
+  if(!local){$("blue").querySelector("a").parentElement.hidden=true;$("blue").querySelector("a").parentElement.style.display="none";for(let e of $("blue").querySelectorAll("button"))if(["Link headend","Unlink"].includes(e.textContent))e.hidden=true}
   $("blue").classList.toggle("active",page===10)
   $("panel").hidden=page===10
   $("tempo").textContent=bpm+" BPM"
@@ -770,7 +772,7 @@ function render() {
             btn("Ask Ollama", "disk('suggest')"),
             btn("Apply suggestion", "disk('apply')"),
           )
-        : "<p>Run main.py for project folders, history and Ollama.</p>") +
+        : row(btn("Beat • "+projectName,"disk('name')"),btn("Save in browser","save()"),btn("Recall","recallBrowser()"))+"<p>Browser storage is device-specific. Download a portable copy before clearing site data. Video files stay on this device.</p>") +
       "<p>Engine • " +
       (engine ? "AudioWorklet" : "Web Audio") +
       " / " +
@@ -1264,7 +1266,7 @@ let bank = 0,
   songOn = false,
   sensitivity = 15,
   gap = 80,
-  local = location.protocol === "http:",
+  local = location.origin === "http://127.0.0.1:8753",
   revision = 0,
   dirty = false;
 function changeBank(x) {
@@ -1353,7 +1355,7 @@ async function save(auto = false) {
       let result = await api("save", { state, name: projectName, auto,expected:revision }); revision=result.revision;
       say("Saved • " + result.path);
       dirty = false;
-    } else download(JSON.stringify(state), "ELI.pulse");
+    } else {await libraryIO("beat:"+projectName,state);say("Saved in this browser • "+projectName);dirty=false}
   } catch (e) {
     say("Save failed • " + e.message);
   }
@@ -1848,14 +1850,51 @@ async function audMix() {
   a.onended = () => voices.delete(a);
   a.start();
 }
+async function libraryIO(key,value){
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("ELI-studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("library");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+ try{return await new Promise((resolve,reject)=>{const tx=db.transaction("library",value===undefined?"readonly":"readwrite"),s=tx.objectStore("library"),q=value===undefined?s.get(key):s.put(value,key);tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)})}finally{db.close()}
+}
+async function recallBrowser(){try{init();let data=await libraryIO("beat:"+projectName);if(!data)throw Error("No saved beat named "+projectName);await openProject(data);say("Recalled "+projectName)}catch(e){say(e.message)}}
+async function browserClip(file,ext){
+ if(!/^(mp4|m4v|mov|mkv|webm)$/.test(ext))throw Error("Use MP4 or WebM")
+ const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),x=>x.toString(16).padStart(2,"0")).join("")+"."+ext
+ let v=document.createElement("video");v.src=URL.createObjectURL(file)
+ try{await new Promise((resolve,reject)=>{v.onloadedmetadata=resolve;v.onerror=()=>reject(Error("Unsupported video codec"))});if(!Number.isFinite(v.duration))throw Error("Unknown duration");await libraryIO(key,file);return {key,duration:v.duration}}finally{URL.revokeObjectURL(v.src)}
+}
+async function webMovie(){
+ if(!clips.length)return say("Add footage first")
+ let dest,rec,track,stage
+ try{
+ const list=clips.map(c=>({...c})),dur=list.reduce((s,c)=>s+c.duration,0)
+ say("Preparing mix…");let music=await renderAudio(dur)
+ let sources=await Promise.all(list.map(async c=>{let blob=await libraryIO(c.key);if(!blob)throw Error("Reimport original footage on this device");return blob}))
+ stage=document.createElement("canvas");stage.width=1280;stage.height=720
+ let dc=stage.getContext("2d"),stream=stage.captureStream(30)
+ dest=ctx.createMediaStreamDestination();stream.addTrack(dest.stream.getAudioTracks()[0])
+ track=ctx.createBufferSource();track.buffer=music;track.connect(dest)
+ let chunks=[];rec=new MediaRecorder(stream,{mimeType:'video/webm'});rec.ondataavailable=e=>chunks.push(e.data)
+ let done=new Promise(resolve=>rec.onstop=resolve)
+ for(let [i,c] of list.entries()){
+ let v=document.createElement('video');v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(sources[i])
+ try{await new Promise((res,rej)=>{v.onloadeddata=res;v.onerror=()=>rej(Error('Video unreadable'))})
+ if(c.start>0){v.currentTime=c.start;await new Promise(res=>v.onseeked=res)}
+ await v.play();if(!i){rec.start();track.start()}
+ say('Rendering clip '+(i+1)+' / '+list.length+' • keep tab visible')
+ let scale=Math.min(1280/v.videoWidth,720/v.videoHeight),w=v.videoWidth*scale,h=v.videoHeight*scale
+ do{dc.fillStyle='black';dc.fillRect(0,0,1280,720);dc.drawImage(v,(1280-w)/2,(720-h)/2,w,h);await new Promise(requestAnimationFrame)}while(!v.ended&&!v.error&&v.currentTime<c.start+c.duration)
+ }finally{v.pause();URL.revokeObjectURL(v.src)}
+ }
+ rec.stop();await done;download(new Blob(chunks,{type:'video/webm'}),'ELI-mix.webm');say('WebM exported')
+ }catch(e){say(e.message)}finally{if(rec?.state==='recording')rec.stop();try{track?.stop()}catch{}rec?.stream.getTracks().forEach(t=>t.stop())}
+}
+
 function movie() {
-  if (!local)
-    return "<p>Start main.py with FFmpeg installed to edit video locally.</p>";
+
   let c = clips[videoIndex];
   return (
     row(
       btn("Add footage", "footage()"),
-      btn("MP4 mix", "exportMovie()", "on"),
+      btn(local?"MP4 mix":"WebM mix",local?"exportMovie()":"webMovie()","on"),
       btn("Blueback EDL", "edl()"),
     ) +
     '<video style="width:100%;max-height:190px" id=screen controls muted playsinline></video>' +
@@ -1885,7 +1924,7 @@ function movie() {
         "s / " +
         ((c.duration * bpm) / 60).toFixed(2) +
         " beats • Tap clip to load its silent proxy. Exports replace camera audio with your beat and vocals.</p>"
-      : "<p>Import local MP4, MOV, M4V, MKV or WebM. The editor keeps originals and creates silent 480 px previews.</p>")
+      : "<p>Import local MP4, MOV, M4V, MKV or WebM. Use short clips for browser editing.</p>")
   );
 }
 async function upload(blob, ext) {
@@ -1909,7 +1948,7 @@ function footage() {
     try {
       for (let item of f.files) {
         say("Copying " + item.name);
-        let r = await upload(item, item.name.split(".").pop().toLowerCase());
+        let r = await (local?upload:browserClip)(item, item.name.split(".").pop().toLowerCase());
         clips.push({ ...r, start: 0, limit: r.duration });
         dirty = true;
       }
@@ -1925,7 +1964,7 @@ async function selectVideo(i) {
   render();
   try {
     say("Making proxy…");
-    let r = await fetch("/proxy", {
+    let r = !local?new Response(await libraryIO(clips[i].key)):await fetch("/proxy", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: projectName, key: clips[i].key }),
