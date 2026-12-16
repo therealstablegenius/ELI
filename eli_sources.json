@@ -1,0 +1,14 @@
+{
+  "github": {
+    "therealstablegenius/blueback-broadcast": {
+      "src/timecode.mjs": "b00699e7927a5b5deaa71f391c561fcba7380662",
+      "src/edl.mjs": "072ae87ece2918523c5380e6baf9c6d7f9e34e8d"
+    }
+  },
+  "reviewed": [
+    "therealstablegenius/cinepi5",
+    "therealstablegenius/axiom0",
+    "therealstablegenius/Ezmerelda1"
+  ],
+  "roots": {}
+}

@@ -1,0 +1,2169 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ELI V53 • Howard Rice Media</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101317;color:#eef3f4;font:15px system-ui;user-select:none}main{max-width:1250px;margin:auto;padding:10px}header,nav,.row,footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header{margin-bottom:8px}strong{font:900 italic 23px Arial;letter-spacing:-1px;margin-right:auto}em,b{color:#ff995b}button,select,input{color:inherit;background:#282e36;border:1px solid #414853;border-radius:7px;min-height:42px;max-width:100%;padding:7px 12px;font:bold 14px system-ui;touch-action:manipulation}button{cursor:pointer}button:active,.on{background:#ff995b;color:#191717}.red{background:#ce4055;color:white}input[type=range]{padding:0;width:100%;accent-color:#ff995b}nav button{flex:1;padding:6px} @media(max-height:650px){article{max-height:calc(100vh - 147px);overflow:auto}#pads{height:calc(100vh - 147px)}article>*{margin-bottom:4px}}section{display:grid;grid-template-columns:1fr 1.12fr;gap:12px;margin:10px 0}#pads,#steps,.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#pads{height:clamp(260px,54vh,590px)}#pads button{touch-action:none;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:linear-gradient(#39424e,#272d35);border-bottom:4px solid #191c20;font-size:clamp(12px,1.4vw,18px);padding:7px}#pads small{display:block;color:#91dfce;margin-bottom:4px}#pads .sel{outline:2px solid #ff995b}#pads .hit{background:#a2f5dc;color:#102c2c}#pads .hit small{color:#102c2c}article{min-width:0;background:#191e24;padding:10px;border-radius:10px}article>*{margin-bottom:8px}.grid{grid-template-columns:1fr 1fr}label,footer,p{color:#b2c0cc;font-size:13px}#steps button{padding:4px;min-height:45px}.now{outline:2px solid #89ffe0}canvas{width:100%;height:100px;background:#0b1116;touch-action:none}footer{justify-content:space-between}output{color:#91dfce}#meter{font:16px monospace;color:#91dfce}a{color:#ff995b}@media(max-width:710px){section{grid-template-columns:1fr}#pads{height:300px}button,select{padding:6px}main{padding:6px}nav button{font-size:12px}}@media(max-height:540px){main{padding:5px}section{margin:6px 0}article{padding:5px}article>*{margin-bottom:4px}#steps{grid-template-columns:repeat(8,1fr)}button,select{padding:5px}#pads{height:295px}}
+</style>
+<main><header><strong>ELI <em>V53</em></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
+<nav id=tabs></nav><section><div id=pads></div><article id=panel></article></section>
+<footer><output id=msg role=status>Tap a pad or play the demo • Save before closing</output><span>HOWARD RICE MEDIA　/　01</span></footer>
+<input hidden type=file id=picker></main>
+<script type="text/plain" id=processor>
+// 480 PPQN. Swing positions are rounded to a 96 PPQN lattice.
+class Pulse extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.mem = [];
+    this.voices = Array.from({ length: 64 }, () => ({ live: false }));
+    this.on = false;
+    this.phase = 0;
+    this.index = 0;
+    this.port.onmessage = ({ data: d }) => {
+      if (d.buf) this.mem[d.id] = d.buf;
+      if (d.config) {
+        this.c = d.config;
+        this.phase %= this.c.total;
+        this.index = this.c.events.findIndex((e) => e.t >= this.phase);
+        if (this.index < 0) this.index = this.c.events.length;
+      }
+      if (d.start) {
+        this.phase = 0;
+        this.index = 0;
+        this.on = true;
+      }
+      if (d.stop) {
+        this.on = false;
+        for (let v of this.voices) v.live = false;
+      }
+      if (d.hit) this.trigger(...d.hit);
+    };
+  }
+  trigger(i, vel) {
+    let p = this.c.pads[i];
+    if (!p || p.mute) return;
+    if (vel > 100 && p.layer != null)
+      p = { ...p, id: p.layer, rate: p.layerRate };
+    let b = this.mem[p.id];
+    if (!b) return;
+    let a = this.voices[0];
+    for (let v of this.voices) {
+      if (p.group && p.group === v.group && v.live)
+        v.left = Math.min(v.left, 64);
+      if (!v.live || v.left < a.left) a = v;
+    }
+    let len = b[0].length,
+      rate = (p.rate / sampleRate) * 2 ** (p.tune / 12);
+    a.live = true;
+    a.group = p.group;
+    a.b = b;
+    a.x = p.rev ? Math.floor(p.end * len) - 1 : Math.floor(p.start * len);
+    a.dx = p.rev ? -rate : rate;
+    a.left = a.size = Math.max(1, Math.floor(((p.end - p.start) * len) / rate));
+    a.begin = a.x;
+    a.period = a.size;
+    if (p.loop) a.left = a.size *= 4;
+    a.l = a.r = 0;
+    a.low = 1 - Math.exp((-6.283185 * p.cut) / sampleRate);
+    a.g = (p.gain * vel) / 30000;
+    a.pan = p.pan / 100;
+    a.at = Math.max(1, (p.attack * sampleRate) / 1000);
+    a.rel = Math.max(64, (p.fade * sampleRate) / 1000);
+  }
+  process(_, out) {
+    let [L, R] = out[0],
+      c = this.c;
+    if (!c) return true;
+    for (let j = 0; j < L.length; j++) {
+      if (this.on) {
+        while (
+          this.index < c.events.length &&
+          c.events[this.index].t <= this.phase + 1e-7
+        ) {
+          let e = c.events[this.index++];
+          if (e.i < 0) this.port.postMessage(e);
+          else this.trigger(e.i, e.v);
+        }
+        this.phase += (c.bpm * 8) / sampleRate;
+        if (this.phase >= c.total - 1e-7) {
+          this.phase = Math.max(0, this.phase - c.total);
+          this.index = 0;
+        }
+      }
+      let l = 0,
+        r = 0;
+      for (let k = 0; k < 64; k++) {
+        let v = this.voices[k];
+        if (!v.live) continue;
+        let x = v.x | 0,
+          g = v.g * Math.min(1, (v.size - v.left) / v.at, v.left / v.rel);
+        v.l += v.low * ((v.b[0][x] || 0) - v.l);
+        v.r += v.low * (((v.b[1] || v.b[0])[x] || 0) - v.r);
+        l += g * v.l * Math.min(1, 1 - v.pan);
+        r += g * v.r * Math.min(1, 1 + v.pan);
+        v.x += v.dx;
+        if (--v.left <= 0) v.live = false;
+        else if (v.left % v.period === 0) v.x = v.begin;
+      }
+      L[j] = l;
+      R[j] = r;
+    }
+    return true;
+  }
+}
+registerProcessor("pulse53", Pulse);
+</script><script>
+const $ = (id) => document.getElementById(id),
+  say = (s) => ($("msg").textContent = s),
+  range = (n) => Array.from({ length: n }, (_, i) => i),
+  clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
+  names = [
+    "Kick",
+    "Snare",
+    "Closed",
+    "Open",
+    "Clap",
+    "Rim",
+    "Low tom",
+    "High tom",
+    "Shaker",
+    "Crash",
+    "Bell",
+    "Click",
+    "Bass C",
+    "Bass Eb",
+    "Bass G",
+    "Bass Bb",
+  ],
+  kits = ["Warehouse", "Dust", "Chrome", "Sub"],
+  keys = "zxcvasdfqwer1234";
+let ctx,
+  voices = new Set(),
+  sounds = [],
+  pool = [],
+  pads = [],
+  selected = 0,
+  page = 0,
+  bpm = 94,
+  swing = 55,
+  velocity = 100,
+  pattern = 0,
+  bar = 0,
+  bars = 1,
+  patterns = range(8).map(() => range(16).map(() => Array(128).fill(0))),
+  running = false,
+  armed = false,
+  next = 0,
+  pos = 0,
+  timer,
+  history = [],
+  source = -1,
+  cuts = [],
+  cursor = 0,
+  preview,
+  recorder,
+  midi,
+  input,
+  output,
+  mode = 0,
+  base = 36,
+  clock = 0,
+  lastTick,
+  intervals = [],
+  design = [90, 400, 35, 10, 0],
+  undo,
+  kit = 0;
+function audio() {
+  if (!ctx)
+    ctx = new (window.AudioContext || window.webkitAudioContext)({
+      latencyHint: "interactive",
+    });
+  if (ctx.state != "running") ctx.resume();
+  return ctx;
+}
+function synth(f, d, b, n, w) {
+  let buf = audio().createBuffer(1, Math.round(d * 44.1), 44100),
+    a = buf.getChannelData(0),
+    ph = 0,
+    r = 1;
+  for (let i = 0; i < a.length; i++) {
+    let t = i / 44100;
+    r = (Math.imul(1664525, r) + 1013904223) >>> 0;
+    ph += (6.283185 * f * (1 + b * 0.06 * Math.exp(-70 * t))) / 44100;
+    let v = [
+      Math.sin(ph),
+      Math.sign(Math.sin(ph)),
+      2 * ((ph / 6.283185) % 1) - 1,
+      Math.sin(ph + 3 * Math.sin(ph * 2.71)),
+    ][w];
+    a[i] =
+      0.8 *
+      (v * (1 - n / 100) + ((r / 2147483648 - 1) * n) / 100) *
+      Math.exp((-6 * i) / a.length) *
+      Math.min(1, i / 24);
+  }
+  return buf;
+}
+function assign(i, id, name, start = 0, end = 1) {
+  pads[i] = {
+    id,
+    name,
+    start,
+    end,
+    tune: 0,
+    gain: 85,
+    pan: 0,
+    rev: false,
+    fade: 5,
+    attack: 2,
+    cut: 18000,
+    mute: false,
+    group: i === 2 || i === 3 ? 1 : 0,
+  };
+}
+function loadKit(k) {
+  kit = k;
+  for (let i = 0; i < 16; i++) {
+    let f = [
+        53, 185, 5700, 4300, 330, 690, 102, 155, 7000, 3600, 830, 1350, 65.41,
+        77.78, 98, 116.54,
+      ][i],
+      d = [
+        520, 280, 84, 550, 360, 110, 490, 370, 130, 1200, 370, 60, 980, 980,
+        980, 980,
+      ][i],
+      n = [2, 68, 92, 94, 86, 24, 4, 6, 99, 82, 4, 8, 0, 0, 0, 0][i];
+    assign(
+      i,
+      pool.push(
+        synth(
+          f * [1, 0.86, 1.15, 0.75][k],
+          d * [1, 0.85, 1.25, 1.6][k],
+          i < 2 ? 80 : i < 8 ? 20 : 0,
+          n,
+          i >= 12 ? k : i === 10 || k === 2 ? 3 : 0,
+        ),
+      ) - 1,
+      names[i],
+    );
+  }
+  source = pads[0].id;
+}
+function init() {
+  audio();
+  if (!pads.length) loadKit(0);
+  boot();
+}
+for (let [i, list] of [
+  [0, [0, 6, 10]],
+  [1, [4, 12]],
+  [2, [0, 2, 4, 6, 8, 10, 12]],
+  [3, [14]],
+  [12, [0, 10]],
+  [14, [6]],
+])
+  for (let s of list) patterns[0][i][s] = s % 4 ? 74 : 100;
+let reversed = new WeakMap();
+function fire(c, i, time, v, custom) {
+  let p = custom || pads[i],
+    buf = pool[p.id];
+  if (!buf) return;
+  let s = c.createBufferSource(),
+    g = c.createGain(),
+    pan = c.createStereoPanner(),
+    rate = 2 ** (p.tune / 12),
+    offset = p.start;
+  if (p.rev) {
+    if (!reversed.has(buf)) {
+      let r = c.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+      for (let j = 0; j < r.numberOfChannels; j++)
+        r.getChannelData(j).set(buf.getChannelData(j).slice().reverse());
+      reversed.set(buf, r);
+    }
+    buf = reversed.get(buf);
+    offset = 1 - p.end;
+  }
+  s.buffer = buf;
+  s.playbackRate.value = rate;
+  pan.pan.value = p.pan / 100;
+  let dur = ((p.end - p.start) * buf.duration) / rate,
+    level = (p.gain * v) / 30000;
+  g.gain.setValueAtTime(level, time);
+  g.gain.setValueAtTime(level, time + Math.max(0, dur - p.fade / 1000));
+  g.gain.linearRampToValueAtTime(0, time + dur);
+  let filter = c.createBiquadFilter();
+  filter.frequency.value = p.cut || 18000;
+  filter.Q.value = -3;
+  g.gain.cancelScheduledValues(time);
+  g.gain.setValueAtTime(0, time);
+  g.gain.linearRampToValueAtTime(
+    level,
+    time + Math.min(dur / 2, p.attack / 1000),
+  );
+  g.gain.setValueAtTime(level, time + Math.max(dur / 2, dur - p.fade / 1000));
+  g.gain.linearRampToValueAtTime(0, time + dur);
+  s.connect(filter).connect(g).connect(pan).connect(c.destination);
+  s.start(time, offset * buf.duration);
+  s.stop(time + dur);
+  if (c === ctx) {
+    voices.add(s);
+    s.onended = () => voices.delete(s);
+  }
+  return s;
+}
+function panic() {
+  voices.forEach((s) => s.stop());
+  voices.clear();
+  preview = null;
+}
+function flash(i) {
+  let el = $("p" + i);
+  el.classList.add("hit");
+  setTimeout(() => el.classList.remove("hit"), 95);
+}
+function hit(i, v = velocity) {
+  init();
+  selected = i;
+  if (engine) {
+    engine.port.postMessage({ hit: [bank * 16 + i, v] });
+  } else fire(ctx, i, ctx.currentTime, v);
+  flash(i);
+  if (armed && running) {
+    let t = ctx.currentTime,
+      h = history
+        .concat([[next, pos]])
+        .reduce((a, b) => (Math.abs(a[0] - t) < Math.abs(b[0] - t) ? a : b));
+    raw.push({
+      b: bank,
+      k: pattern,
+      i,
+      s: h[1],
+      offset: Math.round(clamp((t - h[0]) * bpm * 8, -90, 90)),
+      velocity: v,
+    });
+    patterns[pattern][i][h[1] % (16 * bars)] = v;
+    touchUpdate();
+    bar = Math.floor(h[1] / 16) % bars;
+  }
+  if (page === 1 && source !== pads[i].id) {
+    source = pads[i].id;
+    cuts = [];
+  }
+  drawPads();
+  if (page === 0 || page === 1 || page === 6 || page === 3) render();
+}
+function arm(a) {
+  armed = a;
+  $("rec").className = a ? "red" : "";
+}
+function stepDuration(s) {
+  return (30 / bpm) * (s % 2 ? 1 - swing / 100 : swing / 100);
+}
+let runId = 0;
+function tick(t) {
+  let s = pos,
+    id = runId;
+  history.push([t, s]);
+  if (history.length > 6) history.shift();
+  patterns[pattern].forEach((row, i) => {
+    if (row[s]) {
+      fire(ctx, i, t, row[s]);
+      setTimeout(
+        () => {
+          if (runId === id) flash(i);
+        },
+        Math.max(0, (t - ctx.currentTime) * 1000),
+      );
+    }
+  });
+  setTimeout(
+    () => {
+      if (id !== runId) return;
+      $("meter").textContent = 1 + (s >> 4) + " • " + ((s % 16) + 1);
+      document
+        .querySelectorAll(".now")
+        .forEach((e) => e.classList.remove("now"));
+      if (page === 0 && bar === s >> 4) $("s" + (s % 16))?.classList.add("now");
+    },
+    Math.max(0, (t - ctx.currentTime) * 1000),
+  );
+  pos = (pos + 1) % (bars * 16);
+}
+function schedule() {
+  while (running && mode !== 2 && next < ctx.currentTime + 0.075) {
+    let d = stepDuration(pos);
+    if (mode === 1 && output) {
+      let stamp = performance.now() + 1000 * (next - ctx.currentTime);
+      for (let j = 0; j < 6; j++)
+        output.send([248], stamp + (1000 * d * j) / 6);
+    }
+    tick(next);
+    next += d;
+  }
+}
+async function start(resume = false) {
+  init();
+  if (!engine && ctx.audioWorklet) await new Promise((r) => setTimeout(r, 60));
+  if (running) return;
+  running = true;
+  history = [];
+  if (!resume) pos = clock = 0;
+  next = ctx.currentTime + 0.03;
+  $("play").textContent = "Ⅱ Pause";
+  if (mode === 2) {
+    say("Waiting for incoming MIDI clock");
+    return;
+  }
+  if (mode === 1) output?.send([250]);
+  if (engine) {
+    syncEngine();
+    engine.port.postMessage({ start: true });
+    return;
+  }
+  schedule();
+  timer = setInterval(schedule, 20);
+}
+function stop() {
+  engine?.port.postMessage({ stop: true });
+  clearInterval(timer);
+  runId++;
+  running = false;
+  panic();
+  if (mode === 1) {
+    output?.clear();
+    output?.send([252]);
+  }
+  $("play").textContent = "▶ Play";
+}
+function drawPads() {
+  range(16).forEach((i) => {
+    let e = $("p" + i);
+    e.classList.toggle("sel", i === selected);
+    e.lastChild.textContent = pads[i]?.name || names[i];
+  });
+}
+for (let j of range(16)) {
+  let i = 12 - 4 * (j >> 2) + (j % 4),
+    e = document.createElement("button");
+  e.id = "p" + i;
+  e.innerHTML =
+    "<small>" +
+    String(i + 1).padStart(2, "0") +
+    "　" +
+    keys[i].toUpperCase() +
+    "</small><span></span>";
+  e.onpointerdown = (ev) => {
+    ev.preventDefault();
+    hit(i);
+  };
+  e.onclick = (ev) => {
+    if (!ev.detail) hit(i);
+  };
+  $("pads").append(e);
+}
+drawPads();
+onkeydown = (e) => {
+  if (
+    e.repeat ||
+    e.ctrlKey ||
+    e.metaKey ||
+    ["INPUT", "SELECT"].includes(e.target.tagName)
+  )
+    return;
+  let i = keys.indexOf(e.key.toLowerCase());
+  if (i >= 0) hit(i);
+  if (e.code === "Space") {
+    e.preventDefault();
+    running ? stop() : start();
+  }
+};
+const btn = (name, cmd, cls = "") =>
+    '<button class="' + cls + '" onclick="' + cmd + '">' + name + "</button>",
+  row = (...x) => "<div class=row>" + x.join("") + "</div>",
+  slider = (name, x, a, b, cmd, step = 1) =>
+    "<label>" +
+    name +
+    " <b>" +
+    x +
+    '</b><input type=range min="' +
+    a +
+    '" max="' +
+    b +
+    '" step="' +
+    step +
+    '" value="' +
+    x +
+    '" oninput="this.previousElementSibling.textContent=this.value;let x=+this.value;' +
+    cmd +
+    '"></label>',
+  sel = (list, x, cmd) =>
+    '<select onchange="let x=this.selectedIndex;' +
+    cmd +
+    '">' +
+    list
+      .map(
+        (s, i) =>
+          "<option " + (x === i ? "selected" : "") + ">" + s + "</option>",
+      )
+      .join("") +
+    "</select>";
+function render() {
+  let p = pads[selected],
+    h = "",
+    grid = (...x) => "<div class=grid>" + x.join("") + "</div>";
+  $("tabs").innerHTML = [
+    "Sequence",
+    "Sample",
+    "Chop",
+    "Sound lab",
+    "Kits",
+    "Sync",
+    "Mix",
+    "Disk",
+    "Vocals",
+    "Video",
+  ]
+    .map((s, i) => btn(s, "switchTo(" + i + ")", page === i ? "on" : ""))
+    .join("");
+  if (page === 0)
+    h =
+      row(
+        sel(
+          range(8).map((i) => "Pattern " + (i + 1)),
+          pattern,
+          "pattern=x;render()",
+        ),
+        sel(
+          range(8).map((i) => i + 1 + " bars"),
+          bars - 1,
+          "stop();bars=x+1;bar=0;render()",
+        ),
+        sel(
+          range(bars).map((i) => "Bar " + (i + 1)),
+          bar,
+          "bar=x;render()",
+        ),
+      ) +
+      grid(
+        slider("BPM", bpm, 40, 240, "bpm=x"),
+        slider("Swing %", swing, 50, 75, "swing=x"),
+      ) +
+      "<b>Pad " +
+      (selected + 1) +
+      "　/　16th notes</b><div id=steps>" +
+      range(16)
+        .map(
+          (i) =>
+            "<button id=s" +
+            i +
+            ' class="' +
+            (patterns[pattern][selected][bar * 16 + i] ? "on" : "") +
+            '" onclick="toggleStep(' +
+            i +
+            ')">' +
+            (i + 1) +
+            "</button>",
+        )
+        .join("") +
+      "</div>" +
+      row(
+        btn("Clear lane", "clearLane()"),
+        btn("Undo", "restore()"),
+        btn("Mix WAV", "mix()"),
+      ) +
+      slider("Hit velocity", velocity, 1, 127, "velocity=x");
+  if (page === 1)
+    h =
+      row(
+        btn("Import", "file('audio')"),
+        btn(
+          recorder?.state === "recording" ? "End take" : "● Record",
+          "record()",
+          recorder?.state === "recording" ? "red" : "",
+        ),
+        btn("Listen", "hit(selected)"),
+        btn("WAV", "bounce()"),
+      ) +
+      "<canvas id=wave></canvas>" +
+      grid(
+        ...[
+          ["Start %", "start", 0, 99.99],
+          ["End %", "end", 0.01, 100],
+          ["Tune • st", "tune", -24, 24],
+          ["Level", "gain", 0, 150],
+          ["Pan", "pan", -100, 100],
+          ["Fade ms", "fade", 0, 2000],
+        ].map(([name, k, a, b], i) =>
+          slider(
+            name,
+            i < 2 ? +(p[k] * 100).toFixed(2) : p[k],
+            a,
+            b,
+            "edit('" + k + "',x)",
+            i < 2 ? 0.01 : 1,
+          ),
+        ),
+      ) +
+      row(
+        btn(
+          "Reverse",
+          "pads[selected].rev=!pads[selected].rev;render()",
+          p.rev ? "on" : "",
+        ),
+        btn("Normalize", "normalizePad()"),
+        btn("Chop →", "switchTo(2)"),
+      );
+  if (page === 2)
+    h =
+      row(
+        btn("▶ Source", "listen()"),
+        btn("Lazy chop", "lazy()", "on"),
+        btn("Undo cut", "cuts.pop();wave()"),
+      ) +
+      "<canvas id=wave></canvas>" +
+      row(
+        btn("Auto • hits", "autoCut()"),
+        ...[4, 8, 16].map((n) => btn(n + " equal", "equal(" + n + ")")),
+        btn("Reset", "cuts=[];wave()"),
+      ) +
+      row(
+        btn("Map to pads 1–16", "mapCuts()", "on"),
+        btn("Undo map", "restore()"),
+      ) +
+      "<p>Tap Lazy chop to start, then tap on each downbeat. Tap the waveform to insert markers. Up to 16 slices. Mapping replaces the first pads.</p><output id=count></output>";
+  if (page === 3)
+    h =
+      row(
+        sel(
+          ["Sine", "Square", "Saw", "Metal FM"],
+          design[4],
+          "design[4]=x;audition()",
+        ),
+        btn("Preview", "audition()"),
+        btn("Randomize", "randomize()"),
+      ) +
+      grid(
+        ...["Pitch Hz", "Decay ms", "Pitch drop", "Noise %"].map((s, i) =>
+          slider(
+            s,
+            design[i],
+            [25, 30, 0, 0][i],
+            [1600, 3000, 100, 100][i],
+            "design[" + i + "]=x",
+          ),
+        ),
+      ) +
+      row(
+        btn("Write pad " + (selected + 1), "writeSound()", "on"),
+        btn("Export pad WAV", "bounce()"),
+      ) +
+      "<p>Choose a pad on the left. Preview a voice, then write it to keep the sound.</p>";
+  if (page === 4)
+    h =
+      "<b>Studio kits</b>" +
+      grid(...kits.map((k, i) => btn(k, "replaceKit(" + i + ")"))) +
+      row(btn("Import kit", "file('kit')"), btn("Undo replace", "restore()")) +
+      "<p>Choose up to 16 audio files. Sorted filenames map from pad 1 upward. Use numbered WAV files for predictable ordering. Save each kit with its patterns as a project.</p>" +
+      row(
+        btn("Save project", "save()"),
+        btn("Open project", "file('project')"),
+        btn("Full screen", "document.documentElement.requestFullscreen?.()"),
+      );
+  if (page === 6)
+    h =
+      row(
+        ...range(4).map((i) =>
+          btn(
+            "Bank " + "ABCD"[i],
+            "changeBank(" + i + ")",
+            bank === i ? "on" : "",
+          ),
+        ),
+      ) +
+      "<b>Pad " +
+      (selected + 1) +
+      "</b>" +
+      grid(
+        ...[
+          ["Level", "gain", 0, 150],
+          ["Pan", "pan", -100, 100],
+          ["Attack ms", "attack", 0, 300],
+          ["Release ms", "fade", 2, 2000],
+          ["Low pass Hz", "cut", 60, 20000],
+          ["Choke group", "group", 0, 8],
+        ].map(([label, k, a, b]) =>
+          slider(label, p[k], a, b, "padEdit('" + k + "',x)"),
+        ),
+      ) +
+      row(
+        btn(
+          p.mute ? "Unmute" : "Mute",
+          "pads[selected].mute=!pads[selected].mute;render()",
+          p.mute ? "red" : "",
+        ),
+        btn("Chain " + song.map((i) => i + 1).join(" · "), "arrange()"),
+        btn(songOn ? "Song on" : "Song off", "songOn=!songOn;render()"),
+      ) +
+      slider("Quantize %", quant, 0, 100, "quant=x");
+  if (page === 7)
+    h =
+      row(
+        btn("Portable copy", "disk('portable')"),
+        btn("Open file", "file('project')"),
+      ) +
+      (local
+        ? row(
+            btn("Folder • " + projectName, "disk('name')"),
+            btn("Save", "save()"),
+            btn("Recall", "disk('load')"),
+            btn("Recover autosave", "disk('recover')"),
+            btn("Previous save", "disk('previous')"),
+            btn("Next save", "disk('forward')"),
+          ) +
+          row(
+            btn("Ask Ollama", "disk('suggest')"),
+            btn("Apply suggestion", "disk('apply')"),
+          )
+        : "<p>Run main.py for project folders, history and Ollama.</p>") +
+      "<p>Engine • " +
+      (engine ? "AudioWorklet" : "Web Audio") +
+      " / " +
+      ctx.sampleRate +
+      " Hz • 480 PPQN / 96 swing grid</p>";
+  if (page === 1)
+    h +=
+      row(
+        btn("Stretch 125%", "stretch(1.25)"),
+        btn("Fit 80%", "stretch(.8)"),
+        btn("High layer", "layer()"),
+        btn(
+          "Loop ×4",
+          "pads[selected].loop=!pads[selected].loop;render()",
+          p.loop ? "on" : "",
+        ),
+      ) +
+      grid(
+        slider("Arm threshold %", threshold, 0, 90, "threshold=x"),
+        sel(["Mono", "Stereo"], channels - 1, "channels=x+1"),
+      );
+  if (page === 2)
+    h +=
+      grid(
+        slider("Threshold %", sensitivity, 5, 85, "sensitivity=x"),
+        slider("Minimum ms", gap, 40, 600, "gap=x"),
+      ) +
+      btn(
+        "Slice sequence",
+        "mapCuts();for(let i=0;i<=cuts.length;i++)patterns[pattern][i][bar*16+i]=100",
+      );
+  if (page === 5)
+    h =
+      row(btn("Export MIDI", "midiExport()")) +
+      row(
+        btn("Connect MIDI", "connect()", "on"),
+        sel(
+          ["Internal", "Send clock", "Follow clock"],
+          mode,
+          "stop();mode=x;render()",
+        ),
+      ) +
+      '<p>MIDI input</p><select id=mi onchange="ports()"></select><p>MIDI output</p><select id=mo onchange="ports()"></select>' +
+      slider("First pad • MIDI note", base, 0, 112, "base=x") +
+      "<p>24 PPQN • Start / Continue / Stop input. Send mode uses straight clock. Set swing to 50% for external sync. Select a virtual MIDI port for desktop software. WAV exchange works without MIDI.</p><output id=sync></output>";
+  if (page === 7 && local) h += row(btn("Queue S3 backup", "disk('queue')"));
+  if (page === 8) h = studio();
+  if (page === 9) h = movie();
+  let old = $("screen");
+  $("panel").innerHTML = h;
+  if (page === 9 && old && $("screen")) $("screen").replaceWith(old);
+  if (page === 8) {
+    let e = $("devices");
+    e.add(new Option("Default input", ""));
+    for (let d of devices)
+      e.add(new Option(d.label, d.deviceId, false, d.deviceId === dev));
+  }
+  if (page === 1 || page === 2) wave();
+  if (page === 5) listPorts();
+}
+function switchTo(i) {
+  init();
+  if (preview) preview.stop();
+  preview = null;
+  if (i === 1 || (i === 2 && page !== 1)) {
+    source = pads[selected].id;
+    cuts = [];
+  }
+  page = i;
+  render();
+}
+function toggleStep(i) {
+  let r = patterns[pattern][selected],
+    j = bar * 16 + i;
+  r[j] = r[j] ? 0 : velocity;
+  render();
+}
+function clearLane() {
+  let r = patterns[pattern][selected],
+    copy = r.slice();
+  undo = () => r.splice(0, 128, ...copy);
+  r.fill(0);
+  render();
+}
+function backup() {
+  let old = structuredClone(pads),
+    b = bank;
+  undo = () => {
+    banks[b] = old;
+    pads = banks[bank];
+  };
+}
+function restore() {
+  if (undo) {
+    undo();
+    undo = null;
+    source = pads[selected].id;
+    cuts = [];
+    drawPads();
+    render();
+  }
+}
+function replaceKit(i) {
+  backup();
+  loadKit(i);
+  drawPads();
+  say(kits[i] + " kit loaded");
+}
+function edit(k, x) {
+  let p = pads[selected];
+  p[k] =
+    k === "start"
+      ? Math.min(p.end - 0.0001, x / 100)
+      : k === "end"
+        ? Math.max(p.start + 0.0001, x / 100)
+        : x;
+  wave();
+}
+function wave() {
+  let el = $("wave"),
+    buf = pool[source];
+  if (!el || !buf) return;
+  let c = el.getContext("2d"),
+    a = buf.getChannelData(0),
+    p = pads[selected];
+  el.width = 800;
+  el.height = 120;
+  for (let i = 0; i < 800; i++) {
+    let peak = 0;
+    for (
+      let j = Math.floor((i * a.length) / 800);
+      j < ((i + 1) * a.length) / 800;
+      j += Math.max(1, Math.floor(a.length / 80000))
+    )
+      peak = Math.max(peak, Math.abs(a[j] || 0));
+    c.fillStyle =
+      page === 1 && (i / 800 < p.start || i / 800 > p.end)
+        ? "#495461"
+        : "#87e2ca";
+    c.fillRect(i, 60 - 58 * peak, 1, 1 + 116 * peak);
+  }
+  c.fillStyle = "#ff9557";
+  for (let x of page === 2 ? cuts : [p.start, p.end])
+    c.fillRect(x * 800, 0, 3, 120);
+  if (page === 2) {
+    $("count").textContent =
+      cuts.length + 1 + " slices • " + buf.duration.toFixed(2) + " s";
+    el.onpointerdown = (e) => mark(e.offsetX / el.clientWidth);
+    if (preview) {
+      c.fillStyle = "white";
+      c.fillRect(((ctx.currentTime - cursor) / buf.duration) * 800, 0, 3, 120);
+    }
+  }
+}
+function mark(x) {
+  if (
+    x > 0.001 &&
+    x < 0.999 &&
+    cuts.length < 15 &&
+    cuts.every((y) => Math.abs(y - x) > 0.001)
+  ) {
+    cuts.push(x);
+    cuts.sort((a, b) => a - b);
+    wave();
+  }
+}
+function listen() {
+  preview?.stop();
+  cursor = audio().currentTime;
+  let s = (preview = fire(ctx, 0, cursor, 110, {
+    ...pads[selected],
+    id: source,
+    start: 0,
+    end: 1,
+    tune: 0,
+    rev: false,
+    gain: 90,
+    pan: 0,
+    fade: 4,
+  }));
+  function animate() {
+    if (preview !== s) return;
+    if (ctx.currentTime - cursor >= pool[source].duration) preview = null;
+    wave();
+    if (preview) requestAnimationFrame(animate);
+  }
+  animate();
+}
+function lazy() {
+  if (!preview) listen();
+  else mark((ctx.currentTime - cursor) / pool[source].duration);
+}
+function equal(n) {
+  cuts = range(n - 1).map((i) => (i + 1) / n);
+  wave();
+}
+function autoCut() {
+  let b = pool[source],
+    a = b.getChannelData(0),
+    n = Math.round(b.sampleRate * 0.01),
+    prev = 0,
+    peaks = [];
+  cuts = [];
+  for (let i = 0; i < a.length; i += n) {
+    let energy = 0;
+    for (let j = i; j < i + n && j < a.length; j++) energy += a[j] * a[j];
+    let v = Math.sqrt(energy / n);
+    if (
+      v > sensitivity / 500 &&
+      v > prev * 1.7 &&
+      i >= (gap * b.sampleRate) / 1000 &&
+      a.length - i >= (gap * b.sampleRate) / 1000
+    )
+      peaks.push([v - prev, i / a.length]);
+    prev = 0.65 * prev + 0.35 * v;
+  }
+  for (let [, x] of peaks.sort((a, b) => b[0] - a[0]))
+    if (cuts.every((y) => Math.abs(y - x) * b.duration >= gap / 1000)) mark(x);
+  wave();
+  say(
+    cuts.length
+      ? "Transients detected"
+      : "No clear attacks • try equal or lazy chop",
+  );
+}
+function mapCuts() {
+  backup();
+  let a = [0, ...cuts, 1];
+  for (let i = 0; i < a.length - 1; i++)
+    assign(i, source, "Slice " + (i + 1), a[i], a[i + 1]);
+  drawPads();
+  say("Mapped " + (a.length - 1) + " slices");
+}
+function audition() {
+  let id = pool.push(synth(...design)) - 1;
+  fire(ctx, 0, ctx.currentTime, 110, {
+    ...pads[selected],
+    id,
+    start: 0,
+    end: 1,
+    rev: false,
+    tune: 0,
+  });
+  pool.pop();
+}
+function randomize() {
+  design = [
+    30 + Math.floor(Math.random() * 600),
+    100 + Math.floor(Math.random() * 1100),
+    ...range(2).map(() => Math.floor(Math.random() * 101)),
+    Math.floor(Math.random() * 4),
+  ];
+  render();
+  audition();
+}
+function writeSound() {
+  backup();
+  assign(selected, pool.push(synth(...design)) - 1, "Lab " + design[0]);
+  syncEngine();
+  hit(selected);
+  render();
+}
+function normalizePad() {
+  let p = pads[selected],
+    b = pool[p.id],
+    r = ctx.createBuffer(b.numberOfChannels, b.length, b.sampleRate),
+    peak = 0.0001;
+  for (let j = 0; j < b.numberOfChannels; j++)
+    for (let x of b.getChannelData(j)) peak = Math.max(peak, Math.abs(x));
+  for (let j = 0; j < b.numberOfChannels; j++)
+    r.getChannelData(j).set(b.getChannelData(j).map((x) => (x * 0.98) / peak));
+  p.id = source = pool.push(r) - 1;
+  wave();
+}
+function wav(b) {
+  let n = Math.min(2, b.numberOfChannels),
+    a = new ArrayBuffer(44 + b.length * n * 2),
+    v = new DataView(a),
+    u = (i, x) => v.setUint32(i, x, true),
+    s = (i, x) => v.setUint16(i, x, true);
+  for (let [i, str] of [
+    [0, "RIFF"],
+    [8, "WAVEfmt "],
+    [36, "data"],
+  ])
+    for (let j = 0; j < str.length; j++) v.setUint8(i + j, str.charCodeAt(j));
+  u(4, a.byteLength - 8);
+  u(16, 16);
+  s(20, 1);
+  s(22, n);
+  u(24, b.sampleRate);
+  u(28, b.sampleRate * n * 2);
+  s(32, n * 2);
+  s(34, 16);
+  u(40, a.byteLength - 44);
+  for (let j = 0; j < n; j++) {
+    let ch = b.getChannelData(j);
+    for (let i = 0; i < b.length; i++)
+      s(44 + 2 * (i * n + j), Math.round(clamp(ch[i], -1, 1) * 32767));
+  }
+  return a;
+}
+function download(data, name) {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([data], {
+      type: name.endsWith(".wav") ? "audio/wav" : "application/octet-stream",
+    }),
+  );
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function bounce() {
+  let p = pads[selected],
+    c = new OfflineAudioContext(
+      2,
+      Math.ceil(
+        (pool[p.id].duration * (p.end - p.start) * 48000) / 2 ** (p.tune / 12),
+      ),
+      48000,
+    );
+  fire(c, selected, 0, 127);
+  download(wav(await c.startRendering()), "Pad-" + (selected + 1) + ".wav");
+}
+async function take(blob, i, name) {
+  let b = await audio().decodeAudioData(await blob.arrayBuffer());
+  assign(i, pool.push(b) - 1, name.slice(0, 22));
+  source = pads[selected].id;
+  cuts = [];
+}
+function file(kind) {
+  init();
+  let f = $("picker");
+  f.value = "";
+  f.accept = kind === "project" ? ".pulse,.json" : "audio/*";
+  f.multiple = kind === "kit";
+  f.onchange = async () => {
+    try {
+      if (!f.files.length) return;
+      stop();
+      if (kind === "project")
+        await openProject(JSON.parse(await f.files[0].text()));
+      else {
+        backup();
+        let files = Array.from(f.files)
+          .sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, { numeric: true }),
+          )
+          .slice(0, 16);
+        for (let [i, item] of files.entries())
+          await take(item, kind === "kit" ? i : selected, item.name);
+      }
+      drawPads();
+      render();
+      syncEngine();
+      say("Loaded");
+    } catch (e) {
+      say("Load failed • " + e.message);
+    }
+  };
+  f.click();
+}
+let threshold = 0,
+  channels = 2;
+async function record() {
+  if (recorder?.state === "recording") {
+    recorder.stop();
+    return;
+  }
+  try {
+    let i = selected,
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: channels,
+          autoGainControl: false,
+          echoCancellation: false,
+          noiseSuppression: false,
+        },
+      }),
+      chunks = [],
+      mic = ctx.createMediaStreamSource(stream),
+      an = ctx.createAnalyser(),
+      a = new Float32Array(2048),
+      live = !threshold,
+      r = (recorder = new MediaRecorder(stream));
+    mic.connect(an);
+    r.ondataavailable = (e) => {
+      chunks.push(e.data);
+      if (!live) {
+        an.getFloatTimeDomainData(a);
+        if (a.some((x) => Math.abs(x) * 100 >= threshold)) {
+          live = true;
+          say("Recording");
+        } else if (chunks.length > 7) chunks.splice(1, 1);
+      }
+    };
+    r.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      mic.disconnect();
+      try {
+        if (!live) throw Error("Threshold not reached");
+        backup();
+        await take(
+          new Blob(chunks, { type: r.mimeType }),
+          i,
+          "Take " + (i + 1),
+        );
+        drawPads();
+        syncEngine();
+        say("Take loaded");
+      } catch (e) {
+        say(e.message);
+      }
+      render();
+    };
+    r.start(80);
+    say(live ? "Recording" : "Armed • waiting for signal");
+    render();
+  } catch (e) {
+    say("Input unavailable • " + e.message);
+  }
+}
+async function connect() {
+  try {
+    midi = await navigator.requestMIDIAccess();
+    midi.onstatechange = listPorts;
+    listPorts();
+    ports();
+    say("MIDI access enabled");
+  } catch (e) {
+    say("Web MIDI unavailable • use localhost Chromium and grant permission");
+  }
+}
+function listPorts() {
+  if (!midi || page !== 5) return;
+  for (let [id, ports, used] of [
+    ["mi", midi.inputs, input],
+    ["mo", midi.outputs, output],
+  ]) {
+    let e = $(id);
+    e.replaceChildren();
+    for (let p of ports.values())
+      e.add(new Option(p.name, p.id, false, used === p));
+  }
+}
+function ports() {
+  if (input) input.onmidimessage = null;
+  input = midi.inputs.get($("mi").value);
+  output = midi.outputs.get($("mo").value);
+  if (input) input.onmidimessage = receive;
+}
+function receive({ data: [s, n, v], timeStamp: t }) {
+  if ((s & 240) === 176 && n >= 16 && n < 32) {
+    pads[n - 16].gain = Math.round((120 * v) / 127);
+    touchUpdate();
+    if (page === 6) render();
+  }
+  if ((s & 240) === 144 && v && n >= base && n < base + 16) hit(n - base, v);
+  if (mode !== 2) return;
+  if (s === 250 || s === 251) {
+    stop();
+    start(s === 251);
+  }
+  if (s === 252) stop();
+  if (s === 248 && running) {
+    if (lastTick && t - lastTick < 150) {
+      intervals.push(t - lastTick);
+      if (intervals.length > 24) intervals.shift();
+      bpm = clamp(
+        Math.round(
+          (2500 * intervals.length) / intervals.reduce((a, b) => a + b),
+        ),
+        40,
+        240,
+      );
+    }
+    lastTick = t;
+    if (clock++ % 6 === 0) {
+      tick(ctx.currentTime);
+      next = ctx.currentTime + 15 / bpm;
+      if ($("sync")) $("sync").textContent = bpm + " BPM";
+    }
+  }
+}
+let bank = 0,
+  banks = [pads],
+  lanes = [patterns],
+  song = [0],
+  songOn = false,
+  sensitivity = 15,
+  gap = 80,
+  local = location.protocol === "http:",
+  revision = "",
+  dirty = false;
+function changeBank(x) {
+  init();
+  if (!banks[x]) {
+    pads = [];
+    loadKit(x);
+    banks[x] = pads;
+    lanes[x] = range(8).map(() => range(16).map(() => Array(128).fill(0)));
+  }
+  bank = x;
+  pads = banks[x];
+  patterns = lanes[x];
+  source = pads[selected].id;
+  cuts = [];
+  drawPads();
+  render();
+}
+function encode(b) {
+  let a = new Uint8Array(wav(b)),
+    s = "";
+  for (let i = 0; i < a.length; i += 16384)
+    s += String.fromCharCode(...a.subarray(i, i + 16384));
+  return btoa(s);
+}
+let cache = new WeakMap();
+function snapshot() {
+  init();
+  let ids = [
+      ...new Set(
+        banks
+          .flat()
+          .filter(Boolean)
+          .concat(vocals)
+          .flatMap((p) => (p.layer == null ? [p.id] : [p.id, p.layer])),
+      ),
+    ],
+    map = banks.map((arr) =>
+      arr.map((p) => ({
+        ...p,
+        id: ids.indexOf(p.id),
+        layer: p.layer == null ? null : ids.indexOf(p.layer),
+      })),
+    );
+  return {
+    version: 1,
+    vocals: vocals.map((v) => ({ ...v, id: ids.indexOf(v.id) })),
+    clips,
+    beatGain,
+    quant,
+    ppqn: 480,
+    bpm,
+    swing,
+    bars,
+    pattern,
+    bank,
+    banks: map,
+    lanes,
+    song,
+    songOn,
+    cuts,
+    design,
+    sensitivity,
+    gap,
+    raw,
+    samples: ids.map((id) => {
+      let b = pool[id];
+      if (!cache.has(b)) cache.set(b, encode(b));
+      return cache.get(b);
+    }),
+  };
+}
+async function api(path, data) {
+  let r = await fetch("/" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!r.ok) throw Error(await r.text());
+  return r.json();
+}
+async function save(auto = false) {
+  try {
+    let state = snapshot();
+    if (local) {
+      let result = await api("save", { state, name: projectName, auto });
+      say("Saved • " + result.path);
+      dirty = false;
+    } else download(JSON.stringify(state), "ELI.pulse");
+  } catch (e) {
+    say("Save failed • " + e.message);
+  }
+}
+async function openProject(d) {
+  validateImport(d);
+  if (
+    d.version !== 1 ||
+    d.ppqn !== 480 ||
+    !(d.bpm >= 40 && d.bpm <= 240) ||
+    !Number.isInteger(d.bars) ||
+    d.bars < 1 ||
+    d.bars > 8 ||
+    !d.banks[d.bank] ||
+    !d.banks.every(
+      (a, k) =>
+        !a ||
+        (a.length === 16 &&
+          a.every(
+            (p) =>
+              p.start >= 0 && p.end <= 1 && p.start < p.end && d.samples[p.id],
+          ) &&
+          d.lanes[k].length === 8 &&
+          d.lanes[k].every(
+            (x) => x.length === 16 && x.every((r) => r.length === 128),
+          )),
+    )
+  )
+    throw Error("Invalid project");
+  let buffers = await Promise.all(
+    d.samples.map((s) =>
+      audio().decodeAudioData(
+        Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer,
+      ),
+    ),
+  );
+  stop();
+  pool = buffers;
+  vocals = d.vocals || [];
+  clips = d.clips || [];
+  videoIndex = 0;
+  quant = d.quant ?? 100;
+  beatGain = d.beatGain ?? 85;
+  ({
+    banks,
+    lanes,
+    bpm,
+    swing,
+    pattern,
+    bars,
+    song,
+    songOn,
+    design,
+    sensitivity,
+    gap,
+    raw,
+  } = d);
+  undo = null;
+  bar = 0;
+  changeBank(d.bank);
+  cuts = d.cuts;
+  render();
+  syncEngine();
+}
+let projectName = "Session",
+  raw = [],
+  quant = 100,
+  proposal = null;
+async function disk(action) {
+  try {
+    init();
+    if (action === "name") {
+      let v = prompt("Project folder name", projectName);
+      if (v && /^[A-Za-z0-9 _-]{1,60}$/.test(v)) {
+        projectName = v;
+        dirty = false;
+      }
+      render();
+      return;
+    }
+    if (action === "queue") {
+      let r = await api("queue", { name: projectName });
+      say("Queued locally • " + r.id);
+      return;
+    }
+    if (action === "portable") {
+      download(JSON.stringify(snapshot()), projectName + ".pulse");
+      return;
+    }
+    if (action === "suggest") {
+      say("Asking local Ollama…");
+      proposal = await api("suggest", { name: projectName });
+      say(
+        "Suggested sensitivity " +
+          proposal.threshold +
+          "%, gap " +
+          proposal.gap +
+          " ms • Apply to accept",
+      );
+      return;
+    }
+    if (action === "apply") {
+      if (!proposal) return;
+      await api("accept", { name: projectName, proposal });
+      sensitivity = proposal.threshold;
+      gap = proposal.gap;
+      proposal = null;
+      switchTo(2);
+      autoCut();
+      return;
+    }
+    await openProject(await api(action, { name: projectName }));
+    say("Loaded " + projectName);
+  } catch (e) {
+    say(e.message);
+  }
+}
+function validateImport(d) {
+  let bound = (x, a, b) => {
+    if (!Number.isFinite(x) || x < a || x > b) throw Error("Invalid parameter");
+  };
+  for (let [x, a, b] of [
+    [d.swing, 50, 75],
+    [d.quant, 0, 100],
+    [d.beatGain, 0, 130],
+    [d.sensitivity, 5, 85],
+    [d.gap, 40, 600],
+    [d.bank, 0, 3],
+    [d.pattern, 0, 7],
+    [d.bpm, 40, 240],
+    [d.song.length, 1, 32],
+    [d.banks.length, 1, 4],
+  ])
+    bound(x, a, b);
+  for (let k of d.song) {
+    bound(k, 0, 7);
+    if (!Number.isInteger(k)) throw Error("Pattern index");
+  }
+  for (let x of d.design) bound(x, 0, 3000);
+  for (let c of d.clips) {
+    if (!/^[a-f0-9]{64}\.(mp4|m4v|mov|webm|mkv)$/.test(c.key))
+      throw Error("Bad clip");
+    bound(c.duration, 0.033, 7200);
+    bound(c.start, 0, 86400);
+  }
+  for (let v of d.vocals) {
+    bound(v.gain, 0, 150);
+    bound(v.ms, -1000, 600000);
+    bound(v.id, 0, d.samples.length - 1);
+  }
+  for (let p of d.banks.flat().filter(Boolean)) {
+    if (p.layer != null) bound(p.layer, 0, d.samples.length - 1);
+    for (let [k, a, b] of [
+      ["gain", 0, 150],
+      ["pan", -100, 100],
+      ["attack", 0, 300],
+      ["fade", 0, 2000],
+      ["cut", 60, 20000],
+      ["group", 0, 8],
+      ["start", 0, 1],
+      ["end", 0, 1],
+      ["tune", -24, 24],
+    ])
+      bound(p[k], a, b);
+  }
+  for (let x of d.lanes.flat(3)) if (x !== null) bound(x, 0, 127);
+}
+let engine,
+  loading,
+  sent = [],
+  currentStep = 0,
+  realStart = 0;
+async function boot() {
+  if (loading || engine || !ctx.audioWorklet) return;
+  loading = true;
+  try {
+    let url = URL.createObjectURL(
+      new Blob([$("processor").textContent], { type: "text/javascript" }),
+    );
+    await ctx.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    engine = new AudioWorkletNode(ctx, "pulse53", { outputChannelCount: [2] });
+    engine.connect(ctx.destination);
+    engine.port.onmessage = ({ data: e }) => {
+      if (!running) return;
+      if (e.i === -2) {
+        if (mode === 1) output?.send([248]);
+        return;
+      }
+      currentStep = e.s;
+      pos = (e.s + 1) % (bars * 16);
+      next = ctx.currentTime + stepDuration(e.s);
+      history = [[ctx.currentTime, e.s]];
+      $("meter").textContent =
+        "P" + (e.k + 1) + " • " + (1 + (e.s >> 4)) + " • " + ((e.s % 16) + 1);
+      document
+        .querySelectorAll(".now")
+        .forEach((el) => el.classList.remove("now"));
+      if (page === 0 && bar === e.s >> 4)
+        $("s" + (e.s % 16))?.classList.add("now");
+      lanes[bank][e.k].forEach((r, i) => {
+        if (r[e.s]) flash(i);
+      });
+    };
+    syncEngine();
+  } catch (e) {
+    say("AudioWorklet unavailable • compatibility timing");
+    console.warn(e);
+  }
+}
+function syncEngine(engineNode = engine, sentBuffers = sent) {
+  if (!engineNode) return;
+  let ps = [],
+    events = [],
+    chain = songOn ? song : [pattern];
+  banks.forEach((arr, b) =>
+    arr?.forEach((p, i) => {
+      let buf = pool[p.id];
+      for (let id of [p.id, p.layer]) {
+        if (id == null) continue;
+        let a = pool[id];
+        if (sentBuffers[id] !== a) {
+          sentBuffers[id] = a;
+          engineNode.port.postMessage({
+            id,
+            buf: range(Math.min(2, a.numberOfChannels)).map((j) =>
+              a.getChannelData(j),
+            ),
+          });
+        }
+      }
+      ps[b * 16 + i] = {
+        ...p,
+        rate: buf.sampleRate,
+        layerRate: pool[p.layer]?.sampleRate,
+      };
+    }),
+  );
+  chain.forEach((k, j) => {
+    for (let s = 0; s < bars * 16; s++) {
+      let straight = (j * bars * 16 + s) * 120,
+        t = straight + (s % 2 ? 5 * Math.round(48 * (swing / 100 - 0.5)) : 0);
+      events.push({ t, i: -1, k, s });
+      if (mode === 1)
+        for (let a = 0; a < 6; a++)
+          events.push({ t: straight + a * 20, i: -2 });
+      lanes.forEach((arr, b) =>
+        arr?.[k].forEach((r, i) => {
+          if (r[s]) {
+            let h = raw.findLast(
+              (z) => z.b === b && z.k === k && z.i === i && z.s === s,
+            );
+            events.push({
+              t: clamp(
+                t + (h ? h.offset * (1 - quant / 100) : 0),
+                j * bars * 1920,
+                (j + 1) * bars * 1920 - 1,
+              ),
+              i: b * 16 + i,
+              v: r[s],
+            });
+          }
+        }),
+      );
+    }
+  });
+  engineNode.port.postMessage({
+    config: {
+      pads: ps,
+      bpm,
+      total: chain.length * bars * 1920,
+      events: events.sort((a, b) => a.t - b.t),
+    },
+  });
+}
+function arrange() {
+  let v = prompt(
+    "Pattern numbers 1–8, separated by spaces",
+    song.map((x) => x + 1).join(" "),
+  );
+  if (v && /^[1-8]( [1-8]){0,31}$/.test(v)) {
+    song = v.split(" ").map((x) => +x - 1);
+    songOn = true;
+    render();
+  }
+}
+function padEdit(k, x) {
+  pads[selected][k] = x;
+  syncEngine();
+}
+function touchUpdate() {
+  dirty = true;
+  syncEngine();
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#tabs,header,#pads") || page === 7) return;
+  touchUpdate();
+});
+document.addEventListener("change", touchUpdate);
+setInterval(() => {
+  if (
+    local &&
+    dirty &&
+    pads.length &&
+    !running &&
+    !vrec &&
+    !recorder?.stream.active
+  )
+    save(true);
+}, 30000);
+let clips = [],
+  vocals = [],
+  vrec,
+  mon = false,
+  monitor,
+  videoIndex = 0,
+  proxyURL,
+  dev = "",
+  devices = [],
+  beatGain = 85;
+function studio() {
+  return (
+    row(
+      btn("Record take", "vocal()", vrec ? "red" : ""),
+      btn("End take", "vrec?.stop()"),
+      btn("Inputs", "inputs()"),
+      btn(
+        mon ? "Monitor on" : "Monitor off",
+        "mon=!mon;render()",
+        mon ? "on" : "",
+      ),
+    ) +
+    '<select id=devices onchange="dev=this.value"></select>' +
+    slider("Beat level", beatGain, 0, 130, "beatGain=x") +
+    row(btn("Listen mix", "audMix()"), btn("WAV mix", "mix()")) +
+    vocals
+      .map(
+        (v, i) =>
+          row(
+            btn("Take " + (i + 1), "solo(" + i + ")"),
+            btn("Stem", "download(wav(pool[v.id]),'take-" + i + ".wav')"),
+            btn(
+              v.mute ? "Unmute" : "Mute",
+              "vocals[" + i + "].mute=!vocals[" + i + "].mute;render()",
+            ),
+            btn("Remove", "vocals.splice(" + i + ",1);render()"),
+          ) +
+          "<div class=grid>" +
+          slider("Level %", v.gain, 0, 150, "vocals[" + i + "].gain=x") +
+          slider(
+            "Offset ms",
+            v.ms,
+            -1000,
+            Math.max(5000, (bars * 240000) / bpm),
+            "vocals[" + i + "].ms=x",
+          ) +
+          "</div>",
+      )
+      .join("") +
+    "<p>Use headphones for input monitoring. End take before saving. Each take starts with playback. Adjust offsets to compensate for your interface.</p>"
+  );
+}
+async function inputs() {
+  try {
+    let stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((t) => t.stop());
+    devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+      (d) => d.kind === "audioinput",
+    );
+    render();
+  } catch (e) {
+    say(e.message);
+  }
+}
+async function vocal() {
+  if (vrec) return;
+  try {
+    stop();
+    let stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        deviceId: dev ? { exact: dev } : undefined,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+    let chunks = [],
+      r = (vrec = new MediaRecorder(stream));
+    if (mon) {
+      monitor = ctx.createMediaStreamSource(stream);
+      monitor.connect(ctx.destination);
+    }
+    r.ondataavailable = (e) => chunks.push(e.data);
+    r.onstop = async () => {
+      monitor?.disconnect();
+      stream.getTracks().forEach((t) => t.stop());
+      stop();
+      vrec = null;
+      try {
+        let buf = await ctx.decodeAudioData(
+          await new Blob(chunks, { type: r.mimeType }).arrayBuffer(),
+        );
+        vocals.push({ id: pool.push(buf) - 1, gain: 85, ms: 0, mute: false });
+        dirty = true;
+        say("Vocal take " + vocals.length + " ready");
+      } catch (e) {
+        say(e.message);
+      }
+      render();
+    };
+    r.start();
+    start();
+    render();
+    say("Recording • Vocals → End take");
+  } catch (e) {
+    say(e.message);
+  }
+}
+function solo(i) {
+  let s = ctx.createBufferSource();
+  s.buffer = pool[vocals[i].id];
+  s.connect(ctx.destination);
+  voices.add(s);
+  s.onended = () => voices.delete(s);
+  s.start();
+}
+async function renderAudio(seconds) {
+  let chain = songOn ? song : [pattern],
+    total =
+      seconds ||
+      Math.max(
+        (240 * bars * chain.length) / bpm,
+        ...vocals
+          .filter((v) => !v.mute)
+          .map((v) => pool[v.id].duration + v.ms / 1000),
+      );
+  if (total > 900) throw Error("Render in sections of 15 minutes or less");
+  let c = new OfflineAudioContext(2, Math.round(48000 * total), 48000);
+  if (c.audioWorklet) {
+    let url = URL.createObjectURL(
+      new Blob([$("processor").textContent], { type: "text/javascript" }),
+    );
+    await c.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+    let node = new AudioWorkletNode(c, "pulse53", { outputChannelCount: [2] }),
+      g = c.createGain();
+    g.gain.value = beatGain / 100;
+    node.connect(g).connect(c.destination);
+    syncEngine(node, []);
+    node.port.postMessage({ start: true });
+  } else {
+    let t = 0;
+    while (t < total)
+      for (let k of chain)
+        for (let s = 0; s < bars * 16; s++) {
+          lanes.forEach((arr, b) =>
+            arr?.[k].forEach((r, i) => {
+              if (r[s] && !banks[b][i].mute)
+                fire(c, i, t, (r[s] * beatGain) / 100, banks[b][i]);
+            }),
+          );
+          t += stepDuration(s);
+        }
+  }
+  for (let v of vocals)
+    if (!v.mute) {
+      let s = c.createBufferSource(),
+        g = c.createGain();
+      s.buffer = pool[v.id];
+      g.gain.value = v.gain / 100;
+      s.connect(g).connect(c.destination);
+      s.start(Math.max(0, v.ms / 1000), Math.max(0, -v.ms / 1000));
+    }
+  return c.startRendering();
+}
+async function mix() {
+  init();
+  try {
+    say("Rendering mix…");
+    download(wav(await renderAudio()), "ELI-" + bpm + ".wav");
+    say("WAV exported");
+  } catch (e) {
+    say(e.message);
+  }
+}
+async function audMix() {
+  stop();
+  let a = ctx.createBufferSource();
+  a.buffer = await renderAudio();
+  a.connect(ctx.destination);
+  voices.add(a);
+  a.onended = () => voices.delete(a);
+  a.start();
+}
+function movie() {
+  if (!local)
+    return "<p>Start main.py with FFmpeg installed to edit video locally.</p>";
+  let c = clips[videoIndex];
+  return (
+    row(
+      btn("Add footage", "footage()"),
+      btn("MP4 mix", "exportMovie()", "on"),
+      btn("Blueback EDL", "edl()"),
+    ) +
+    '<video style="width:100%;max-height:190px" id=screen controls muted playsinline></video>' +
+    row(
+      ...clips.map((x, i) =>
+        btn(
+          i + 1 + " • " + x.duration.toFixed(2) + "s",
+          "selectVideo(" + i + ")",
+          videoIndex === i ? "on" : "",
+        ),
+      ),
+    ) +
+    (c
+      ? row(
+          btn("Set in", "trimVideo(true)"),
+          btn("Set out", "trimVideo(false)"),
+          btn("Snap length", "snapVideo()"),
+          btn("Earlier", "moveClip()"),
+          btn(
+            "Repeat",
+            "clips.splice(videoIndex,0,{...clips[videoIndex]});render()",
+          ),
+          btn("Remove", "clips.splice(videoIndex,1);videoIndex=0;render()"),
+        ) +
+        "<p>In " +
+        c.start.toFixed(2) +
+        "s / " +
+        ((c.duration * bpm) / 60).toFixed(2) +
+        " beats • Tap clip to load its silent proxy. Exports replace camera audio with your beat and vocals.</p>"
+      : "<p>Import local MP4, MOV, M4V, MKV or WebM. The editor keeps originals and creates silent 480 px previews.</p>")
+  );
+}
+async function upload(blob, ext) {
+  let r = await fetch(
+    "/upload/" + encodeURIComponent(projectName) + "/" + ext,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: blob,
+    },
+  );
+  if (!r.ok) throw Error(await r.text());
+  return r.json();
+}
+function footage() {
+  let f = $("picker");
+  f.multiple = true;
+  f.value = "";
+  f.accept = "video/*";
+  f.onchange = async () => {
+    try {
+      for (let item of f.files) {
+        say("Copying " + item.name);
+        let r = await upload(item, item.name.split(".").pop().toLowerCase());
+        clips.push({ ...r, start: 0, limit: r.duration });
+        dirty = true;
+      }
+      if (clips.length) selectVideo(clips.length - 1);
+    } catch (e) {
+      say(e.message);
+    }
+  };
+  f.click();
+}
+async function selectVideo(i) {
+  videoIndex = i;
+  render();
+  try {
+    say("Making proxy…");
+    let r = await fetch("/proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: projectName, key: clips[i].key }),
+    });
+    if (!r.ok) throw Error(await r.text());
+    if (proxyURL) URL.revokeObjectURL(proxyURL);
+    proxyURL = URL.createObjectURL(await r.blob());
+    if ($("screen")) {
+      $("screen").src = proxyURL;
+      $("screen").currentTime = clips[i].start;
+    }
+    say("Proxy ready");
+  } catch (e) {
+    say(e.message);
+  }
+}
+function trimVideo(first) {
+  let c = clips[videoIndex],
+    t = $("screen").currentTime,
+    end = c.start + c.duration;
+  if (first && end - t > 0.035) {
+    c.start = t;
+    c.duration = end - t;
+  } else if (!first && t > c.start + 0.035)
+    c.duration = Math.min(t, c.limit) - c.start;
+  render();
+}
+function snapVideo() {
+  let c = clips[videoIndex];
+  c.duration = Math.min(
+    c.limit - c.start,
+    (Math.max(1, Math.round((c.duration * bpm) / 60)) * 60) / bpm,
+  );
+  render();
+}
+function moveClip() {
+  if (videoIndex > 0) {
+    let v = clips.splice(videoIndex, 1)[0];
+    clips.splice(--videoIndex, 0, v);
+    render();
+  }
+}
+async function exportMovie() {
+  try {
+    if (!clips.length) return;
+    say("Rendering soundtrack…");
+    let music = await upload(
+      new Blob([
+        wav(await renderAudio(clips.reduce((a, b) => a + b.duration, 0))),
+      ]),
+      "wav",
+    );
+    say("Local FFmpeg render in progress…");
+    let r = await api("movie", { name: projectName, clips, music: music.key });
+    say("Saved " + r.path);
+  } catch (e) {
+    say(e.message);
+  }
+}
+function edl() {
+  let durationMs = 0,
+    cuts = clips.map((c, i) => {
+      let atMs = durationMs;
+      durationMs += c.duration * 1000;
+      return {
+        source: c.key,
+        atMs,
+        note: "Source in " + c.start,
+        start: c.start,
+      };
+    });
+  download(buildEdl({ id: "ELI", fps: 30, durationMs }, cuts).edl, "ELI.edl");
+}
+
+function xmlEscape(x) {
+  return String(x)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+// Timecode for supported rates. Drop-frame only for 29.97 / 59.94 (SMPTE).
+const FPS = {
+  23.976: { rate: 24000 / 1001, nominal: 24, drop: false },
+  24: { rate: 24, nominal: 24, drop: false },
+  25: { rate: 25, nominal: 25, drop: false },
+  29.97: { rate: 30000 / 1001, nominal: 30, drop: true },
+  30: { rate: 30, nominal: 30, drop: false },
+  50: { rate: 50, nominal: 50, drop: false },
+  59.94: { rate: 60000 / 1001, nominal: 60, drop: true },
+  60: { rate: 60, nominal: 60, drop: false },
+};
+function fpsSpec(fps) {
+  const s = FPS[String(fps)];
+  if (!s)
+    throw new Error(
+      `unsupported fps ${fps}; supported: ${Object.keys(FPS).join(", ")}`,
+    );
+  return s;
+}
+const pad = (n) => String(n).padStart(2, "0");
+function framesToTimecode(totalFrames, fps) {
+  const { nominal, drop } = fpsSpec(fps);
+  let f = Math.max(0, Math.floor(totalFrames));
+  if (drop) {
+    const dropPerMin = nominal === 30 ? 2 : 4;
+    const framesPer10Min = nominal * 600 - dropPerMin * 9;
+    const framesPerMin = nominal * 60 - dropPerMin;
+    const d = Math.floor(f / framesPer10Min),
+      m = f % framesPer10Min;
+    f +=
+      dropPerMin * 9 * d +
+      (m >= dropPerMin
+        ? dropPerMin * Math.floor((m - dropPerMin) / framesPerMin)
+        : 0);
+  }
+  const ff = f % nominal,
+    s = Math.floor(f / nominal) % 60,
+    min = Math.floor(f / (nominal * 60)) % 60,
+    h = Math.floor(f / (nominal * 3600)) % 24;
+  return `${pad(h)}:${pad(min)}:${pad(s)}${drop ? ";" : ":"}${pad(ff)}`;
+}
+function elapsedToTimecode(elapsedMs, fps, startFrames = 0) {
+  const { rate } = fpsSpec(fps);
+  return framesToTimecode(
+    startFrames + Math.floor((elapsedMs / 1000) * rate),
+    fps,
+  );
+}
+function timecodeToFrames(tc, fps) {
+  const { nominal, drop } = fpsSpec(fps);
+  const m = /^(\d{2}):(\d{2}):(\d{2})[:;](\d{2})$/.exec(tc);
+  if (!m) throw new Error(`bad timecode ${tc}`);
+  const [, h, min, s, ff] = m.map(Number);
+  let f = (h * 3600 + min * 60 + s) * nominal + ff;
+  if (drop) {
+    const d = nominal === 30 ? 2 : 4;
+    f -= d * (h * 60 + min - Math.floor((h * 60 + min) / 10));
+  }
+  return f;
+}
+// EDL (CMX3600-style) + xmeml XML from the cut log. Cuts carry timecode (SWX-03).
+// cuts: [{source, atMs (from take start), note?}]; take: {id, fps, durationMs}
+function buildEdl(take, cuts) {
+  const { rate, nominal, drop } = fpsSpec(take.fps);
+  const sorted = [...cuts].sort((a, b) => a.atMs - b.atMs);
+  const events = sorted.map((c, i) => {
+    const startF = Math.floor((c.atMs / 1000) * rate);
+    const endMs =
+      i + 1 < sorted.length ? sorted[i + 1].atMs : (take.durationMs ?? c.atMs);
+    const endF = Math.max(startF + 1, Math.floor((endMs / 1000) * rate));
+    return {
+      n: i + 1,
+      source: c.source,
+      startF,
+      endF,
+      sourceIn: framesToTimecode(Math.round(c.start * rate), take.fps),
+      sourceOut: framesToTimecode(
+        Math.round(c.start * rate) + endF - startF,
+        take.fps,
+      ),
+      recIn: framesToTimecode(startF, take.fps),
+      recOut: framesToTimecode(endF, take.fps),
+      note: c.note ?? "",
+    };
+  });
+  const lines = [
+    `TITLE: ${take.id}`,
+    `FCM: ${drop ? "DROP FRAME" : "NON-DROP FRAME"}`,
+    "",
+  ];
+  for (const e of events) {
+    lines.push(
+      `${String(e.n).padStart(3, "0")}  ${String(e.source).slice(0, 8).padEnd(8)} V     C        ${e.sourceIn} ${e.sourceOut} ${e.recIn} ${e.recOut}`,
+    );
+    lines.push(`* FROM CLIP NAME: ${e.source}${e.note ? " | " + e.note : ""}`);
+  }
+  const edl = lines.join("\n") + "\n";
+  const clips = events
+    .map(
+      (e) =>
+        `      <clipitem id="clip-${e.n}"><name>${xmlEscape(e.source)}</name><start>${e.startF}</start><end>${e.endF}</end><in>${e.startF}</in><out>${e.endF}</out><file id="file-${xmlEscape(e.source)}"><name>${xmlEscape(e.source)}</name></file></clipitem>`,
+    )
+    .join("\n");
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<xmeml version="5">\n  <sequence id="${xmlEscape(take.id)}">\n    <name>${xmlEscape(take.id)} pre-cut</name>\n    <rate><timebase>${nominal}</timebase><ntsc>${drop ? "TRUE" : "FALSE"}</ntsc></rate>\n    <media><video><track>\n${clips}\n    </track></video></media>\n  </sequence>\n</xmeml>\n`;
+  return { edl, xml, events };
+}
+function midiExport() {
+  let list = [],
+    tempo = Math.round(60000000 / bpm),
+    chain = songOn ? song : [pattern];
+  list.push([0, 255, 81, 3, tempo >> 16, (tempo >> 8) & 255, tempo & 255]);
+  chain.forEach((k, j) =>
+    lanes.forEach((arr, b) =>
+      arr?.[k].forEach((r, i) =>
+        r.slice(0, bars * 16).forEach((v, s) => {
+          if (!v || banks[b][i].mute) return;
+          let t =
+            (j * bars * 16 + s) * 120 +
+            (s % 2 ? 5 * Math.round(48 * (swing / 100 - 0.5)) : 0);
+          list.push([t, 144 + b, base + i, v], [t + 60, 128 + b, base + i, 0]);
+        }),
+      ),
+    ),
+  );
+  let bytes = [],
+    last = 0;
+  for (let [t, ...msg] of list.sort((a, b) => a[0] - b[0])) {
+    let d = t - last,
+      q = [d & 127];
+    while ((d >>= 7) > 0) q.unshift((d & 127) | 128);
+    bytes.push(...q, ...msg);
+    last = t;
+  }
+  bytes.push(0, 255, 47, 0);
+  let n = bytes.length;
+  download(
+    new Uint8Array([
+      77,
+      84,
+      104,
+      100,
+      0,
+      0,
+      0,
+      6,
+      0,
+      0,
+      0,
+      1,
+      1,
+      224,
+      77,
+      84,
+      114,
+      107,
+      n >>> 24,
+      (n >>> 16) & 255,
+      (n >>> 8) & 255,
+      n & 255,
+      ...bytes,
+    ]),
+    "ELI.mid",
+  );
+}
+function stretch(factor) {
+  let p = pads[selected],
+    b = pool[p.id],
+    n = Math.round(b.length * factor),
+    out = ctx.createBuffer(b.numberOfChannels, n, b.sampleRate),
+    hop = Math.round(0.02 * b.sampleRate);
+  for (let j = 0; j < b.numberOfChannels; j++) {
+    let a = b.getChannelData(j),
+      r = out.getChannelData(j);
+    for (let i = -hop; i < n; i += hop) {
+      let start = Math.round(i / factor);
+      for (let k = 0; k < hop * 2 && i + k < n; k++)
+        if (i + k >= 0)
+          r[i + k] +=
+            (a[start + k] || 0) * (0.5 - 0.5 * Math.cos((Math.PI * k) / hop));
+    }
+  }
+  backup();
+  p.id = source = pool.push(out) - 1;
+  cuts = [];
+  render();
+}
+async function layer() {
+  let f = $("picker"),
+    p = pads[selected];
+  f.accept = "audio/*";
+  f.multiple = false;
+  f.value = "";
+  f.onchange = async () => {
+    try {
+      if (!f.files[0]) return;
+      let b = await ctx.decodeAudioData(await f.files[0].arrayBuffer());
+      backup();
+      p.layer = pool.push(b) - 1;
+      touchUpdate();
+      say("Velocity 101–127 plays high layer");
+    } catch (e) {
+      say(e.message);
+    }
+  };
+  f.click();
+}
+
+render();
+</script></html>

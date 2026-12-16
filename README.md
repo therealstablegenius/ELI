@@ -1,0 +1,51 @@
+# ELI V53 Workstation
+
+**ELI** is a unified, local-first audio production and music-video workstation anchored in the timing discipline of the **NEC V53** (MPC3000) and the sampling/chopping workflows of the **Roland MV-8000/8800**. Built to run natively offline on local storage with zero cloud dependency, ELI supports 16-pad triggering, sample auto-chop, beat sequencing, vocal recording, timeline video editing, and **Waveshare** touch control—augmented by **Ollama** assistance, **Axiom0** invariant validation and state logging, cross-project/GitHub asset pulling, and an optional **AWS** backend for cloud sync and heavy batch compute.
+
+**Howard Rice Media · Embedded Logic & Instrument · prototype 0.1**
+
+ELI runs as a local Python service and a touch-first browser interface. V53 describes its timing inspiration. It uses original synthesized sounds and a Web Audio engine. It contains no NEC CPU emulator, Akai or Roland firmware, or commercial sample collections.
+
+## Start offline
+
+Use Python 3.11+, a current Chromium browser, and FFmpeg with ffprobe, libx264 and AAC on your PATH for video. The core needs no pip packages. In the project directory run
+
+```sh
+python3 main.py
+```
+
+On Windows use `py -3 main.py`. Open http://127.0.0.1:8753/ on the same device if the browser does not open. Keep the terminal open. Stop with Ctrl+C after saving. For a Raspberry Pi desktop with a Waveshare touchscreen, use landscape orientation. Start with `python3 main.py --no-browser` and run `chromium --kiosk http://127.0.0.1:8753/` in a second terminal. Use a wired audio interface and headphones.
+
+Opening ELI.html directly provides a portable sampler with file downloads. Use the local server for the complete disk, video and assistant controls. The desktop build targets Chromium. Other browsers, including mobile browsers, may restrict local files, microphones, MIDI, fullscreen or AudioWorklet.
+
+## Make a beat and video
+
+1. Press Play to hear pattern 1. Tap pads or use Z X C V, A S D F, Q W E R and 1 2 3 4 from the bottom row up. Overdub captures into the selected lane. A lit step triggers a note. Edit up to eight bars in each of eight patterns. The bar count is shared.
+2. Use Mix to choose banks A–D, set choke groups, mute pads, change attack, release, low-pass, level and pan. Set a chain such as `1 1 2 3`. Quantize blends recorded offsets toward the grid. Sound lab designs synthetic hits. Kits loads up to 16 numbered audio files into the active bank.
+3. Select a pad, then Sample. Import a short loop or record a take. Adjust start, end, pitch and fades. A high layer plays above velocity 100. Loop repeats four times. Stretch is a basic overlap-add effect. Pad WAV exports the main trimmed layer.
+4. In Chop, choose Auto, equal divisions, or tap Lazy chop once to play and again at each desired boundary. Tap the waveform for a manual cut. Map replaces pads from 1 upward. Slice sequence also inserts sequential triggers into the current bar. Save before replacing pads.
+5. In Vocals, choose an input and record with transport. Use headphones before enabling monitoring. End take, adjust offsets and levels, then Listen mix. Export individual stems or the WAV mix. The beat loops under longer takes. Browser capture can introduce latency and resampling.
+6. In Video, add local footage. Choose a clip, scrub its silent proxy and set in/out. Snap rounds the clip duration to a beat where source length permits. Repeat, remove or move clips earlier. MP4 mix writes a 720p30 H.264/AAC hard-cut sequence to the project's exports folder. It replaces camera audio with the ELI mix. Blueback EDL downloads a 30 fps cut list using hashed media names.
+7. Sync accepts MIDI note-on velocity from a selected input starting at note 36 by default. CC 16–31 adjusts lane levels. Choose internal, send or follow clock. Use a compatible virtual or hardware MIDI port. Export standard MIDI or WAV for DAW exchange. MIDI export uses the swung grid, a fixed note length and separate bank channels.
+
+## Storage and recovery
+
+Disk → Folder chooses a project name. Save writes to ~/ELIProjects/Session by default. Set ELI_HOME to an absolute directory on a mounted drive before launching to change the root. Use Disk → Recall to open a named folder. Previous and Next step through saved revisions. Idle autosave is separate and runs on a 30-second check when changed and stopped. End takes and save explicitly before closing.
+
+The manifest project.json points to content-addressed samples, patterns, chop_maps and versions. Vocals are WAV assets. Atomic file replacement protects the previous manifest. Missing hashed assets can be resolved from ELI_HOME/Library. Keep the entire project folder together, including media. Portable .pulse files embed audio and reference video by key. Back up video separately. Changing folder names does not copy footage. The SQLite decisions log is at the project root's parent. Save requests are limited to 200 MiB including base64. Keep mixes under 15 minutes and use short samples on constrained hardware. Audio conversion uses memory on the UI thread.
+
+## Integrations
+
+- The optional Ollama process listens at 127.0.0.1:11434. Set ELI_MODEL or install llama3.2 locally. Disk → Ask Ollama proposes a threshold and gap. Apply revalidates both before creating markers. Manual controls remain available offline. core/axiom0_kernel.py implements the supplied local invariants and logs server decisions. This is a standalone subset, with no connection to a separate Axiom0 installation. Individual pad hits and unsaved edits are not ledger transactions.
+- eli_sources.json records the original Blueback Broadcast EDL and timecode Git blob IDs. ELI adapts those modules for clip source offsets. Add a local directory or Git checkout under roots, for example `{"band":"/home/music/band"}`. Run `python3 eli_github_bridge.py Session band loops/kick.wav FULL_40_CHARACTER_COMMIT` using the actual commit ID, or omit the commit for local files. The file must exist in the checkout. Choose the copied file in Sample or Video. The importer checks paths, extensions and duration and records provenance. Only import trusted media. It never executes repository scripts.
+- Cloud is opt-in. See [AWS setup](AWS.md). Local use does not require credentials.
+
+## Engineering and test scope
+
+The worklet in engine/v53.js is embedded in ELI.html for standalone use. Keep both synchronized when editing. It uses 64 voices, a 480 PPQN sample clock and 96 PPQN swing rounding. Browser sample rate and buffer size are device-dependent. MIDI and capture use browser callbacks. Compatibility playback without the worklet and external clock follow have reduced sequencing and mixer features. Full MIDI automation, native DAW plugins, wireless camera control, cloud identity and cross-device conflict merging are outside this build.
+
+Run `node tests/clock.cjs` to check six bars of timing. Run `bash tests/smoke.sh` on Linux with FFmpeg, Python Playwright and CHROME set to your Chromium executable. Use an unused port 8753. This creates temporary synthetic footage and simulated input. Physical Waveshare, Pi latency, real MIDI, Apple, Android, Ollama and live AWS remain unverified.
+
+## Topics
+
+`nec-v53` `mpc3000` `mv8800` `music-production` `video-editing` `waveshare` `ollama` `axiom0` `local-first` `aws`
