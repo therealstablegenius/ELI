@@ -37,7 +37,7 @@ class Bucket {
   }
   async list({prefix,limit}) {
     this.lists++
-    assert.match(prefix, /^u\/(cus_\w+|beta_[0-9A-F]{10})\/p\/$/)
+    assert.match(prefix, /^u\/(cus_\w+|beta_[0-9A-F]{10}_[0-9A-F]{32})\/p\/$/)
     const objects = [...this.objects.keys()].filter(k=>k.startsWith(prefix)).slice(0,limit).map(key=>({key,uploaded:new Date(0)}))
     return {objects,truncated:false}
   }
@@ -141,13 +141,26 @@ assert.equal((await result('PUT','/new',200,retry)).revision,2)
 await call('PUT','/new',409,{...retry,data:'{"version":1,"bpm":91}'})
 assert.equal(bucket.objects.size,3)
 assert.equal(await (await call('GET','/new',200)).text(),body)
-const beta = {customer:'beta_123ABCDEF0',plan:'beta',active:true,expires:Math.floor(Date.now()/1000)+3600}
+const invitation = 'beta_123ABCDEF0', claim = 'A'.repeat(32)
+const beta = {customer:invitation+'_'+claim,plan:'beta',active:true,expires:Math.floor(Date.now()/1000)+3600}
 const expired = {...beta,active:false,expires:1}
-for (const customer of ['beta_123abcdef0','beta_123ABCDEF','beta_123ABCDEF00','beta_123ABCDEF/'])
+for (const customer of [invitation, 'beta_123abcdef0_'+claim, 'beta_123ABCDEF_'+claim, 'beta_123ABCDEF00_'+claim,
+    invitation+'_'+claim.toLowerCase(), beta.customer.slice(0,-1), beta.customer+'F', beta.customer+'/'])
   await call('GET','',401,{user:{...beta,customer}})
 await call('PUT','/beta-song',200,{user:beta})
 await call('GET','/beta-song',404,{user:{...owner,customer:'cus_123ABCDEF0'}})
-await call('GET','/beta-song',404,{user:{...beta,customer:'beta_123ABCDEF1'}})
+await call('GET','/beta-song',404,{user:{...beta,customer:'beta_123ABCDEF1_'+claim}})
+// Redeeming the same invitation twice must not share reads, writes, quota or deletion.
+const peer = {...beta,customer:invitation+'_'+'B'.repeat(32)}
+const empty = await result('GET','',200,{user:peer})
+assert.deepEqual(empty.projects,[])
+assert.equal(empty.quota.used,0)
+await call('GET','/beta-song',404,{user:peer})
+await call('GET','/beta-song/revisions',404,{user:peer})
+await call('DELETE','/beta-song',404,{user:peer,base:1})
+await call('PUT','/beta-song',409,{user:peer,base:1})
+const peerData = '{"version":1,"bpm":95}'
+await call('PUT','/beta-song',200,{user:peer,data:peerData})
 assert.equal((await result('GET','',200,{user:expired})).projects.length,1)
 assert.equal(await (await call('GET','/beta-song?rev=1',200,{user:expired})).text(),body)
 await call('GET','/beta-song/revisions',200,{user:expired})
@@ -155,6 +168,7 @@ await call('PUT','/beta-song',403,{user:expired,base:1})
 await call('PUT','/beta-song',403,{user:{...expired,active:true},base:1})
 await call('DELETE','/beta-song',200,{user:expired,base:1})
 await call('GET','/beta-song',404,{user:beta})
+assert.equal(await (await call('GET','/beta-song',200,{user:peer})).text(),peerData)
 console.log('Cloud routes, tenancy, quota, checksums, retention, recovery and concurrent writes passed')
 
 const cwd = process.cwd(), tmp = mkdtempSync(join(tmpdir(),'eli-cloud-'))
