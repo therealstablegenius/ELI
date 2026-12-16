@@ -37,7 +37,7 @@
     "indices": "Zero-based pad, track, pattern and step. A hit uses track * pads + pad. Zero velocity is a rest.",
     "group": "0 disables choke; 1..chokeGroups is bank-local. Worklet nonzero groups add track * chokeGroups.",
     "ticks": "[0, chain length * bars * 4 * ppqn); fractional ticks after quantizing raw ±maxOffset. Swing rounds odd sixteenths on swingPPQN.",
-    "slices": "Normalized start < end, at least one rounded sample. Up to maxCuts strictly increasing internal markers.",
+    "slices": "Normalized start < end; require round(start * frames) < round(end * frames) using ties to even in Axiom0. Playback floors offsets and clamps reverse starts to the first included sample. Up to maxCuts strictly increasing internal markers.",
     "clips": "Array order defines contiguous output; start and duration in seconds, out exclusive, limit optional. Optional position is the cumulative output frame, counting each clip as max(1, round(duration * fps))."
   },
   "oneOf": [{"$ref":"#/$defs/manifest"},{"$ref":"#/$defs/record"},{"$ref":"#/$defs/head"}],
@@ -77,6 +77,9 @@
       "properties": {
         "id": {"type":"integer","minimum":0},
         "layer": {"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},
+        "name": {"type":"string","maxLength":1024},
+        "rev": {"type":"boolean"},
+        "mute": {"type":"boolean"},
         "start": {"type":"number","minimum":0,"maximum":1},
         "end": {"type":"number","minimum":0,"maximum":1},
         "group": {"type":"integer","minimum":0,"maximum":8},
@@ -152,6 +155,8 @@
         "channel":{"type":"integer","minimum":1,"maximum":16},
         "gate":{"type":"integer","minimum":1,"maximum":480},
         "transpose":{"type":"integer","minimum":-24,"maximum":24},
+        "mute":{"type":"boolean"},
+        "solo":{"type":"boolean"},
         "name":{"type":"string","maxLength":20}
       }
     },
@@ -160,6 +165,8 @@
       "type": "object",
       "required": [
         "version",
+        "sensitivity",
+        "gap",
         "ppqn",
         "bpm",
         "swing",
@@ -175,6 +182,7 @@
       ],
       "properties": {
         "version": {"const":1},
+        "schema_version": {"const":1},
         "ppqn": {"const":480},
         "bpm": {"type":"integer","minimum":40,"maximum":240},
         "swing": {"type":"integer","minimum":50,"maximum":75},
@@ -189,12 +197,14 @@
           }
         },
         "pattern": {"type":"integer","minimum":0,"maximum":7},
+        "songOn": {"type":"boolean"},
         "song": {"type":"array","minItems":1,"maxItems":32,"items":{"type":"integer","minimum":0,"maximum":7}},
         "mixer": {
           "type": "object",
-          "required": ["limit"],
+          "required": ["limit","master","velocity","inChannel","notes","strips"],
           "properties": {
             "limit":{"enum":[16,64]},
+            "fixed":{"type":"boolean"},
             "velocity":{"type":"integer","minimum":1,"maximum":127},
             "master":{"type":"integer","minimum":-24,"maximum":12},
             "inChannel":{"type":"integer","minimum":0,"maximum":16},
@@ -208,10 +218,10 @@
         "gap":{"type":"integer","minimum":40,"maximum":600},
         "design":{
           "type":"array","minItems":5,"maxItems":5,
-          "prefixItems":[true,true,true,true,{"type":"integer","minimum":0,"maximum":3}],
-          "contains":{"type":"number","minimum":0,"maximum":3000},"minContains":5
+          "items":{"type":"number","minimum":0,"maximum":3000},
+          "allOf":[{"prefixItems":[true,true,true,true,{"type":"integer","minimum":0,"maximum":3}]}]
         },
-        "raw": {"type":"array","items":{"$ref":"#/$defs/raw"}},
+        "raw": {"type":"array","maxItems":1048576,"items":{"$ref":"#/$defs/raw"}},
         "clips": {"type":"array","minItems":0,"maxItems":64,"items":{"$ref":"#/$defs/clip"}},
         "vocals": {
           "type": "array",
@@ -221,6 +231,7 @@
             "properties": {
               "id": {"type":"integer","minimum":0},
               "ms": {"type":"number","minimum":-1000,"maximum":600000},
+              "mute": {"type":"boolean"},
               "gain": {"type":"number","minimum":0,"maximum":150}
             }
           }
