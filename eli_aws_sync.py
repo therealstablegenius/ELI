@@ -1,9 +1,10 @@
 """Explicit separate-process cloud outbox."""
 
-import argparse, os, uuid, json, hashlib, random, re, time
+import argparse, os, uuid, json, random, re, time
 from contextlib import contextmanager
 from eli_saas_core import (
     workspace_root, scope, cloud_scope, prefix, aws_client, transient, retry_time, MAX_ATTEMPTS,
+    upload_asset, metric, digest,
 )
 from pathlib import Path
 from core.disk_store import atomic, encode
@@ -75,7 +76,7 @@ def enqueue(name, service="s3", source=None, settings=None):
     tenant, project = scope(ROOT / name)
     job = uuid.uuid4().hex
     record = dict(
-        name=name, service=service, id=job, tenant_id=tenant, project_id=project
+        name=name, service=service, id=job, op_id=job, tenant_id=tenant, project_id=project
     )
     if service == "batch":
         record["source"] = source
@@ -88,7 +89,17 @@ def enqueue(name, service="s3", source=None, settings=None):
     return job
 
 
-def archive(s3, bucket, root, prefix):
+def archive(s3, bucket, root, prefix, op_id):
+    # A lost receipt must not mutate an already complete backup on replay.
+    try:
+        head = s3.head_object(Bucket=bucket, Key=prefix + "manifest.json")
+        if head.get("Metadata", {}).get("op_id") == op_id:
+            return
+    except Exception as exc:
+        if getattr(exc, "response", {}).get("Error", {}).get("Code") not in {
+            "404", "NoSuchKey", "NotFound"
+        }:
+            raise
     if not (root / "project.json").is_file():
         raise ValueError("Missing project")
     entries = []
@@ -103,12 +114,21 @@ def archive(s3, bucket, root, prefix):
             continue
         if not p.resolve().is_relative_to(root.resolve()):
             raise ValueError("External path")
-        with p.open("rb") as f:
-            digest = hashlib.file_digest(f, "sha256").hexdigest()
-            f.seek(0)
-            s3.upload_fileobj(f, bucket, prefix + rel)
-        entries.append({"path": rel, "sha256": digest})
-    s3.put_object(Bucket=bucket, Key=prefix + "manifest.json", Body=encode(entries))
+        groups = {part.lower() for part in p.relative_to(root).parts[:-1]}
+        if (groups & {"proxy", "proxies", "preview", "previews"}
+                or ".proxy." in p.name.lower() or ".preview." in p.name.lower()
+                or p.suffix.lower() == ".mp3"):
+            target = "previews/" + rel
+        elif p.suffix.lower() in {".wav", ".flac"}:
+            target = "masters/" + rel
+        else:
+            target = "project/" + rel
+        expected = p.stem if re.fullmatch("[a-f0-9]{64}", p.stem) else None
+        checksum = upload_asset(s3, bucket, prefix + target, p, expected)
+        entries.append({"path": rel, "object": target, "sha256": checksum})
+    manifest = encode(entries)
+    s3.put_object(Bucket=bucket, Key=prefix + "manifest.json", Body=manifest,
+                  Metadata={"op_id": op_id, "sha256": digest(manifest)})
 
 
 def claim(path, clock=time.time):
@@ -144,7 +164,7 @@ def dispatch(j, client, bucket):
     s = j["service"]
     j["uri"] = "s3://" + bucket + "/" + key
     if s == "s3":
-        archive(client("s3"), bucket, ROOT / j["name"], key)
+        archive(client("s3"), bucket, ROOT / j["name"], key, j["id"])
     elif s == "batch":
         j["remote"] = client("batch").submit_job(
             jobName="ELI-" + j["id"],
@@ -269,6 +289,7 @@ def retry(job_id, *, working=False, clock=time.time):
         if (ROOT / "receipts" / path.name).exists():
             raise ValueError("Job already has a receipt")
         job = read_job(path)
+        job.setdefault("op_id", job.get("id"))
         for key in ("attempts", "next_attempt", "error", "last_error", "started"):
             job.pop(key, None)
         move(path, OUTBOX, job)
@@ -322,12 +343,15 @@ def _process(client, clock, jitter):
         attempts = job.get("attempts", 0)
         valid = (type(due) in (float, int) and due >= 0
                  and type(attempts) is int and 0 <= attempts < MAX_ATTEMPTS
-                 and job.get("id") == path.stem)
+                 and job.get("id") == path.stem and job.get("op_id", path.stem) == path.stem)
         if valid and due > clock():
             continue
         working = claim(path, clock)
         if working is None:
             continue
+        started_at = time.monotonic()
+        job.setdefault("op_id", path.stem)
+        key = job.get("tenant_id"), job.get("project_id")
         try:
             if not valid:
                 attempts = 0
@@ -349,6 +373,8 @@ def _process(client, clock, jitter):
                        {"attempts", "next_attempt", "last_error", "error", "started"}}
             receipt = dispatch(payload, prepare, bucket)
         except Exception as exc:
+            metric("job_failure", key, None, path.stem, error_type=type(exc).__name__,
+                   latency_ms=round(1000 * (time.monotonic() - started_at)))
             failed += 1
             job["attempts"] = attempts + 1
             job["last_error"] = (type(exc).__name__ + ": " + str(exc))[:500]
@@ -364,12 +390,16 @@ def _process(client, clock, jitter):
         atomic(ROOT / "receipts" / working.name, encode(receipt))
         working.unlink()
         done += 1
+        metric("job_success", key, None, path.stem,
+               latency_ms=round(1000 * (time.monotonic() - started_at)))
     summary = f"Outbox processed • {done} sent • {failed} failed • {delayed} scheduled for retry"
     if failed > delayed:
         summary += " • see outbox/failed"
     if recovered:
         summary += f" • {recovered} stale recovered"
     remaining = status(clock)
+    metric("job_outbox", (os.getenv("ELI_TENANT", "local"), None), None, None,
+           outbox_depth=remaining["queued"], working=remaining["working"], failed=remaining["failed"])
     if remaining["working"]:
         summary += f' • {remaining["working"]} in outbox/working; check AWS before requeue'
     if remaining["stale"]:

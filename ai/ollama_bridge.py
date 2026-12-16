@@ -43,6 +43,15 @@ def _connection():
     return cls(host, url.port or 11434, timeout=CONNECT_TIMEOUT)
 
 
+def configured():
+    """Cheap adapter probe; does not connect or claim a model is running."""
+    try:
+        _connection().close()
+        return True
+    except (ValueError, http.client.InvalidURL):
+        return False
+
+
 def _unique(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -99,6 +108,18 @@ def _generate():
 
         ChopProposal.model_validate(values)
     return values
+
+
+def adapter_suggestion(adapter):
+    """Even a substituted provider must satisfy the same local apply gate."""
+    try:
+        answer = dict(adapter.suggest())
+        fallback = answer.pop("fallback", False)
+        if fallback is not False:
+            return DEFAULTS.copy()
+        return dict(proposal(answer), fallback=False)
+    except Exception:
+        return DEFAULTS.copy()
 
 
 def suggest():

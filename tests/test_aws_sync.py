@@ -11,6 +11,7 @@ from pathlib import Path
 class Fake:
     def __init__(self):
         self.calls, self.fail = [], set()
+        self.objects = {}
 
     def __call__(self, service):
         fake = self
@@ -27,12 +28,15 @@ class Fake:
                         return {"Job": {"Id": "m1"}}
                     if op == "put_events":
                         return {"FailedEntryCount": 0}
-                    if op == "upload_fileobj":
-                        kw["Fileobj"] = None
+                    if op == "head_object":
+                        return fake.objects.get(kw["Key"], {})
+                    if op == "put_object":
+                        fake.objects[kw["Key"]] = kw
                     return {}
 
-                def upload_fileobj(f, bucket, key):
+                def upload_fileobj(f, bucket, key, ExtraArgs, **options):
                     fake.calls.append((service, "upload_fileobj", key))
+                    fake.objects[key] = dict(Body=f.read(), Metadata=ExtraArgs["Metadata"])
 
                 return upload_fileobj if op == "upload_fileobj" else call
 
@@ -63,13 +67,28 @@ class OutboxTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_archive_includes_imported_audio(self):
-        self.m.enqueue("Session")
+        (self.project / "video.proxy.mp4").write_bytes(b"proxy")
+        job = self.m.enqueue("Session")
         fake = Fake()
         self.assertIn("1 sent", self.m.run(fake))
         keys = [c[2] for c in fake.calls if c[1] == "upload_fileobj"]
         self.assertTrue(any(k.endswith("b.mp3") for k in keys))
         self.assertTrue(any(k.endswith("c.flac") for k in keys))
         self.assertFalse(any(k.endswith("skip.txt") for k in keys))
+        self.assertTrue(any(k.endswith("masters/a.wav") for k in keys))
+        self.assertTrue(any(k.endswith("previews/video.proxy.mp4") for k in keys))
+        self.assertTrue(any(k.endswith("previews/b.mp3") for k in keys))
+        manifest = next(v for k, v in fake.objects.items() if k.endswith("/manifest.json"))
+        self.assertEqual(manifest["Metadata"]["op_id"], job)
+        mapping = {row["path"]: row["object"] for row in json.loads(manifest["Body"])}
+        self.assertEqual(mapping["a.wav"], "masters/a.wav")
+        # Simulate a missing local receipt after a completed archive.
+        record = json.loads((self.m.ROOT / "receipts" / (job + ".json")).read_bytes())
+        self.assertEqual(record["op_id"], job)
+        (self.project / "a.wav").write_bytes(b"changed")
+        fake.calls.clear()
+        self.m.dispatch(record, fake, "eli-bucket")
+        self.assertEqual([c[1] for c in fake.calls], ["head_object"])
 
     def test_batch_source_written_atomically_and_scoped(self):
         job = self.m.enqueue("Session", "batch", source=self.base + "archives/x/")

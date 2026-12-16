@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from ai import ollama_bridge as bridge
 
@@ -65,10 +65,12 @@ class TestOllama(unittest.TestCase):
         self.assertEqual(bridge.suggest(), bridge.DEFAULTS)
 
     def test_bad_origin_down_timeout_and_garbage(self):
+        self.assertTrue(bridge.configured())
         with patch.object(http.client.HTTPConnection, "connect") as connect:
             for origin in ("http://example.com", "http://user@localhost", "file:///tmp/x",
                            "http://127.0.0.1/path", "http://127.0.0.1:65536"):
                 with patch.dict(os.environ, ELI_OLLAMA_HOST=origin):
+                    self.assertFalse(bridge.configured())
                     self.assertEqual(bridge.suggest(), bridge.DEFAULTS)
             connect.assert_not_called()
         self.assertEqual(bridge.suggest(), bridge.DEFAULTS)
@@ -110,3 +112,13 @@ class TestOllama(unittest.TestCase):
                     self.fake.release.set()
                     slow.join(2)
                 self.assertEqual(answers, [bridge.DEFAULTS])
+
+    def test_adapter_substitution_preserves_gate(self):
+        adapter = Mock()
+        adapter.suggest.return_value = {"threshold": 22, "gap": 240}
+        self.assertEqual(bridge.adapter_suggestion(adapter),
+                         dict(threshold=22, gap=240, fallback=False))
+        adapter.suggest.return_value["extra"] = True
+        self.assertEqual(bridge.adapter_suggestion(adapter), bridge.DEFAULTS)
+        adapter.suggest.side_effect = ValueError("not available")
+        self.assertEqual(bridge.adapter_suggestion(adapter), bridge.DEFAULTS)
