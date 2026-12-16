@@ -212,7 +212,7 @@ class OutboxTest(unittest.TestCase):
         self.assertEqual(next(c[2]["ClientRequestToken"] for c in fake.calls if c[0] == "mediaconvert"),
                          jobs["mediaconvert"])
         self.assertEqual(set(self.m.status()["stale"]),
-                         {jobs[k] for k in ("batch", "events", "lambda", "dynamo")})
+                         {jobs[k] for k in jobs if k not in ("s3", "mediaconvert")})
         with redirect_stdout(io.StringIO()):
             self.m.main(["requeue", jobs["batch"]])
         self.assertIn("1 sent", self.m.run(fake))

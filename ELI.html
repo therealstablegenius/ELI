@@ -95,7 +95,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input
 <button id=rec onclick="arm(!armed)" title="Overdub on/off">◎ Overdub</button>
 <button id=clickBtn onclick="toggleClick()" title="Metronome">Click</button>
 <button id=countBtn onclick="toggleCountIn()" title="One-bar count-in before Rec / Play Start">Count-in</button>
-</div><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button></header>
+</div><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button><button onclick="switchTo(14)">Manual</button><button onclick="switchTo(15)">AWS</button><button id=wakeBtn onclick="toggleWake()" title="Keep the screen on while the studio is open">Screen on</button></header>
 <nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=plugrack hidden></div><div id=blue>
 <h3>BLUEBACK　/　VISION MIXER</h3>
 <div id=monitors><div class=feeds><span id=pvlabel>PVW • LOCAL</span><video playsinline muted id=pv></video></div><div class=feeds><span id=pglabel>PGM • LOCAL</span><video playsinline muted id=pg></video></div></div>
@@ -1567,7 +1567,7 @@ function render() {
     "Vocals",
     "Video",
     "Blueback",
-    "Tracks","Hardware","Plugins",
+    "Tracks","Hardware","Plugins","Manual","AWS",
   ]
     .map((s, i) => btn(s, "switchTo(" + i + ")", page === i ? "on" : ""))
     .join("");
@@ -1819,6 +1819,8 @@ function render() {
   if (page === 9) h = movie();
   if(page===11)h=tracksView()
   if(page===12)h=hardwareView()
+  if(page===14)h=manualView()
+  if(page===15)h=awsView()
   if(page===5)h+=midiView()
   $("trk").innerHTML=range(limit).map(i=>'<option value="'+i+'">'+(i+1)+' • '+escapeLabel(strips[i].name)+'</option>').join('')
   $("trk").value=bank;$("vel").value=velocity;$("level").value=master;$("velnum").textContent=velocity;$("levelnum").textContent=master+' dB'
@@ -1834,6 +1836,105 @@ function render() {
   if (page === 1 || page === 2) wave();
   if (page === 5) {listPorts();$("log").textContent=midiLog.join("\n")};if(page===12)refreshHardware()
 }
+
+// ---- User manual + AWS pages, wake lock ----
+let wakeLock=null,wakeWanted=localStorage.eliWake!=="0";
+async function keepScreen(){
+ if(!wakeWanted||wakeLock||document.visibilityState!=="visible")return;
+ try{wakeLock=await navigator.wakeLock?.request("screen");wakeLock?.addEventListener("release",()=>{wakeLock=null;drawWake()})}catch{}
+ drawWake();
+}
+function drawWake(){const b=$("wakeBtn");if(b){b.textContent=wakeWanted?"Screen on":"Screen auto";b.classList.toggle("on",!!wakeLock)}}
+async function toggleWake(){
+ wakeWanted=!wakeWanted;try{localStorage.eliWake=wakeWanted?"1":"0"}catch{}
+ if(wakeWanted){await keepScreen();say(wakeLock?"Screen will stay on while ELI is open":"This browser would not grant a wake lock • check Auto-Lock in Settings")}
+ else{await wakeLock?.release().catch(()=>{});wakeLock=null;say("Screen can sleep normally")}
+ drawWake();
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")keepScreen()});
+addEventListener("pointerdown",()=>keepScreen(),{once:false});
+
+const MANUAL=[
+ ["Start producing","The demo song loads first so you can hear the machine. On Sequence, tap ■ Stop demo • Start producing — one tap stops it and empties the sequence. Undo brings the demo back."],
+ ["Transport (MPC3000)","⏮ RTZ returns to bar 1. ◀◀ ▶▶ move one bar. ■ Stop halts; press Stop again to return to zero. ▶ Play continues from where you are. ▶ Play Start plays from the top. ● Rec records from the top. ◎ Overdub layers hits while playing. Spacebar plays and stops."],
+ ["Metronome","Click toggles the metronome (accent on bar 1). Count-in gives one bar of clicks before Rec and Play Start. The click never prints into exports."],
+ ["Pads and tracks","16 pads per track, each pad its own sound. Tracks page: up to 16 tracks free, 64 with Studio — each with kit, level, pan, mute, solo and gate."],
+ ["Sample and Chop","Sample records or loads audio. Chop slices a sample across the pads — auto-chop finds the hits, then adjust start and end per pad."],
+ ["Kits and Sound lab","Kits load whole pad banks. Sound lab shapes each pad: pitch, filter, envelope, effects sends. Plugins adds instruments and effects."],
+ ["Vocals","Vocals records takes from your phone mic. Mic level and Auto-level set the gain; watch for clipping. Vocal effects: Dry, Booth, Plate, Echo, Doubler presets plus Reverb, Echo, Doubler, Compression and Tone sliders. Effects print on the mix and video export; stems stay dry."],
+ ["Video","Video → ＋ Add footage (iPhone MOV works; short clips edit fastest, or drag files in). Trim and sync clips to the beat, then export the movie with your mix."],
+ ["Projects (MV-8800 style)","Project tab: New project, Clear demo, Demo song, Save, Save As, Rename, and your saved projects with Load, Duplicate and Delete. Switching with unsaved work asks first. Projects save in this browser; download a portable copy to move between devices."],
+ ["Mix and export","Mix sets levels and sends. Export WAV for the song, stems for mixing elsewhere, MIDI for other gear, and video for the finished piece."],
+ ["Blueback","Blueback is the vision mixer and monitor link for Howard Rice Media broadcasts."],
+ ["Hardware and MIDI","Hardware shows connected controllers and audio devices. MIDI maps pads and transport to external gear where the browser supports it."],
+ ["Plans","Free is 16 tracks forever, no account. Studio is $7.99/month or $59/year (Founder lifetime $149 once): 64 tracks, Studio sound pack and plugins. A restore key unlocks Studio on another browser — save it."],
+ ["Screen stays on","ELI asks the phone to keep the screen awake while the studio is open. The Screen on button in the header toggles it. If your browser refuses, set Auto-Lock to Never in your phone settings while producing."],
+ ["AWS","The AWS tab connects your own AWS account for backup, transcription, voices, AI, video processing and distribution. Nothing goes to AWS until you configure it and queue a job."],
+];
+function manualView(){
+ return "<h2>User manual</h2><p>ELI V53 Workstation — beats, vocals and video in the MPC3000 / MV-8800 workflow, on your phone, no account.</p>"+
+  MANUAL.map(([t,b])=>"<h3>"+t+"</h3><p>"+b+"</p>").join("");
+}
+
+const AWS_SERVICES=[
+ ["Amazon S3","Project backup and archive: masters, previews, manifests","https://console.aws.amazon.com/s3/","ELI_BUCKET"],
+ ["AWS Lambda","Run your own processing on project events","https://console.aws.amazon.com/lambda/","ELI_FUNCTION"],
+ ["Amazon API Gateway","Your studio API endpoint the browser can call","https://console.aws.amazon.com/apigateway/","API endpoint below"],
+ ["Amazon Cognito","Identity pool so the browser gets temporary AWS credentials — never paste secret keys into ELI","https://console.aws.amazon.com/cognito/","Identity pool ID below"],
+ ["AWS IAM","Least-privilege roles and policies for every service here","https://console.aws.amazon.com/iam/","—"],
+ ["Amazon Transcribe","Lyrics and vocal transcription with timestamps","https://console.aws.amazon.com/transcribe/","ELI_LANGUAGE"],
+ ["Amazon Polly","Text-to-speech voices, intros and drops","https://console.aws.amazon.com/polly/","settings JSON"],
+ ["Amazon Bedrock","AI models for lyrics, arrangement and cover ideas","https://console.aws.amazon.com/bedrock/","ELI_MODEL"],
+ ["Amazon Rekognition","Video labels, faces and scene detection","https://console.aws.amazon.com/rekognition/","S3 video URI"],
+ ["Amazon Comprehend","Sentiment and key phrases from lyrics","https://console.aws.amazon.com/comprehend/","settings JSON"],
+ ["Amazon Translate","Lyrics and captions in other languages","https://console.aws.amazon.com/translate/","settings JSON"],
+ ["Amazon Textract","Read text from flyers, contracts and liner notes","https://console.aws.amazon.com/textract/","S3 document URI"],
+ ["AWS Elemental MediaConvert","Broadcast-grade video transcode and packaging","https://console.aws.amazon.com/mediaconvert/","ELI_ROLE + settings"],
+ ["AWS Batch","Heavy renders and stem separation on your compute","https://console.aws.amazon.com/batch/","ELI_QUEUE + ELI_JOB"],
+ ["Amazon DynamoDB","Project index, catalog and metadata tables","https://console.aws.amazon.com/dynamodb/","ELI_TABLE"],
+ ["Amazon EventBridge","Route project events to any AWS target","https://console.aws.amazon.com/events/","default bus"],
+ ["Amazon SQS","Job queues for renders and uploads","https://console.aws.amazon.com/sqs/","ELI_QUEUE_URL"],
+ ["Amazon SNS","Notifications when renders and backups finish","https://console.aws.amazon.com/sns/","ELI_TOPIC"],
+ ["AWS Step Functions","Chain backup → transcribe → render → publish","https://console.aws.amazon.com/states/","ELI_STATE_MACHINE"],
+ ["Amazon CloudFront","Deliver finished songs and videos worldwide","https://console.aws.amazon.com/cloudfront/","distribution"],
+ ["Amazon IVS","Live streaming for Blueback broadcasts","https://console.aws.amazon.com/ivs/","channel"],
+ ["AWS Amplify","Host your own copy of the studio front end","https://console.aws.amazon.com/amplify/","app"],
+ ["Amazon CloudWatch","Logs, metrics and billing alarms","https://console.aws.amazon.com/cloudwatch/","alarms"],
+ ["AWS Budgets","Cost guardrails before any job runs","https://console.aws.amazon.com/billing/home#/budgets","budget"],
+];
+function awsConfig(){try{return JSON.parse(localStorage.eliAws||"{}")}catch{return{}}}
+function awsSave(){
+ const c={region:$("awsRegion").value.trim(),bucket:$("awsBucket").value.trim(),
+  endpoint:$("awsEndpoint").value.trim(),pool:$("awsPool").value.trim()};
+ try{localStorage.eliAws=JSON.stringify(c)}catch{}
+ say("AWS settings saved on this device • no secret keys stored");
+}
+async function awsTest(){
+ const c=awsConfig(),out=$("awsStatus");
+ if(!c.endpoint){out.textContent="Add your API Gateway endpoint first — that is the door the browser is allowed to knock on.";return}
+ out.textContent="Testing "+c.endpoint+" …";
+ try{const r=await fetch(c.endpoint.replace(/\/$/,"")+"/health");out.textContent="Endpoint answered HTTP "+r.status+" • your AWS door is open."}
+ catch(e){out.textContent="Could not reach the endpoint. Check the URL, CORS on the API, and that the Lambda behind it answers GET /health."}
+}
+function awsView(){
+ const c=awsConfig();
+ const field=(id,label,val,ph)=>"<label>"+label+"<input id="+id+" value=\""+(val||"").replace(/"/g,"&quot;")+"\" placeholder=\""+ph+"\"></label>";
+ return "<h2>AWS — your account, complete studio</h2>"+
+ "<p>ELI runs local-first. AWS is optional power you own: backup, transcription, voices, AI, video processing, streaming and delivery. "+
+ "The browser never holds AWS secret keys. The safe path is: Cognito identity pool for temporary credentials, API Gateway + Lambda as your endpoint, S3 for media, IAM least-privilege roles for the rest. "+
+ "On desktop, the outbox worker (<code>eli_aws_sync.py</code>, see AWS.md) queues jobs for every service below and only runs when you start it with ELI_AWS=1.</p>"+
+ "<h3>Connect your account</h3>"+
+ row(field("awsRegion","Region",c.region,"us-east-1"),field("awsBucket","S3 bucket",c.bucket,"my-eli-bucket"))+
+ row(field("awsEndpoint","API Gateway endpoint",c.endpoint,"https://xxxx.execute-api.us-east-1.amazonaws.com"),field("awsPool","Cognito identity pool ID",c.pool,"us-east-1:xxxx"))+
+ row(btn("Save AWS settings","awsSave()","on"),btn("Test endpoint","awsTest()"))+
+ "<output id=awsStatus role=status></output>"+
+ "<h3>Every service, linked</h3>"+
+ AWS_SERVICES.map(([n,d,u,cfg])=>"<p><a href=\""+u+"\" target=\"_blank\" rel=\"noopener\">"+n+" ↗</a> — "+d+" <small>("+cfg+")</small></p>").join("")+
+ "<h3>Setup order</h3><p>1. Create the account and a Budget alarm. 2. S3 bucket (private, versioning on). 3. IAM role with only the services you use. "+
+ "4. Cognito identity pool. 5. Lambda + API Gateway with CORS for this site and a GET /health route. 6. Save the four settings above and Test endpoint. "+
+ "7. Desktop: set ELI_AWS=1, ELI_BUCKET, AWS_PROFILE and run the worker to process queued jobs.</p>";
+}
+
 function switchTo(i) {
  document.querySelector("article").scrollTop=0;
   init();
@@ -4117,7 +4218,7 @@ setInterval(updateSaveBadge, 1000);
 // Studio billing (cloud build only). Server text is always inserted with textContent, never innerHTML.
 let studioPlan=null,plansBox=null,plansOpener=null,studioReady=null
 const STUDIO_FREE=['16 tracks, each with 16 pads and its own kit','Sampling, chop, vocals, video and Blueback','MIDI, WAV and video export • browser saves'],
- STUDIO_PLUS=['64 tracks on four pages of 16','Own kit, level, pan, mute, solo, channel and gate on every track','Save and reopen 64-track projects • 64-track MIDI export']
+ STUDIO_PLUS=['64 tracks on four pages of 16','Own kit, level, pan, mute, solo, channel and gate on every track','Studio sound pack and plugins','Save and reopen 64-track projects • 64-track MIDI export']
 function studioEl(tag,props={},...kids){let e=document.createElement(tag);for(let [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v)}for(let k of kids.flat())if(k!=null&&k!==false)e.append(k instanceof Node?k:document.createTextNode(String(k)));return e}
 function studioMoney(amount,currency,perMonth=false){
  let code=String(currency||'usd').toUpperCase(),f

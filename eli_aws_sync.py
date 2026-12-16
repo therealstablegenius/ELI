@@ -12,7 +12,13 @@ from core.disk_store import atomic, encode
 ROOT = workspace_root()
 
 
-SERVICES = ["s3", "batch", "events", "dynamo", "lambda", "mediaconvert"]
+SERVICES = ["s3", "batch", "events", "dynamo", "lambda", "mediaconvert",
+            "transcribe", "polly", "bedrock", "rekognition", "comprehend",
+            "translate", "textract", "sqs", "sns", "stepfunctions"]
+# Services whose job carries an S3 source URI that must stay inside the project prefix.
+SOURCE_SERVICES = {"batch", "transcribe", "rekognition", "textract"}
+# Services whose job carries a settings JSON document (text/model parameters).
+SETTINGS_SERVICES = {"mediaconvert", "polly", "bedrock", "comprehend", "translate"}
 # Keep in step with the import bridge (eli_github_bridge.py) so imported audio is archived.
 ARCHIVED = {".json", ".wav", ".flac", ".mp3", ".mp4", ".mov", ".mkv", ".webm", ".m4v", ".edl"}
 OUTBOX = ROOT / "outbox"
@@ -51,8 +57,10 @@ def check_scope(job, bucket=None):
             and "/./" not in uri
         )
 
-    if job["service"] == "batch" and not inside(job.get("source")):
-        raise ValueError("Batch source outside project")
+    if job["service"] in SOURCE_SERVICES and not inside(job.get("source")):
+        raise ValueError(job["service"] + " source outside project")
+    if job["service"] in SETTINGS_SERVICES - {"mediaconvert"} and not isinstance(job.get("settings"), dict):
+        raise ValueError(job["service"] + " settings must be a JSON object")
     if job["service"] == "mediaconvert":
         settings = job.get("settings")
         if not isinstance(settings, dict):
@@ -78,9 +86,9 @@ def enqueue(name, service="s3", source=None, settings=None):
     record = dict(
         name=name, service=service, id=job, op_id=job, tenant_id=tenant, project_id=project
     )
-    if service == "batch":
+    if service in SOURCE_SERVICES:
         record["source"] = source
-    if service == "mediaconvert":
+    if service in SETTINGS_SERVICES:
         record["settings"] = settings
     bucket = os.getenv("ELI_BUCKET")
     check_scope(record, bucket)
@@ -205,6 +213,53 @@ def dispatch(j, client, bucket):
             Settings=j["settings"],
             ClientRequestToken=j["id"],
         )["Job"]["Id"]
+    elif s == "transcribe":
+        j["remote"] = client("transcribe").start_transcription_job(
+            TranscriptionJobName="ELI-" + j["id"],
+            LanguageCode=os.getenv("ELI_LANGUAGE", "en-US"),
+            Media={"MediaFileUri": j["source"]},
+            OutputBucketName=bucket, OutputKey=key + "transcript.json",
+        )["TranscriptionJob"]["TranscriptionJobName"]
+    elif s == "polly":
+        j["remote"] = client("polly").start_speech_synthesis_task(
+            Text=j["settings"].get("text", ""), VoiceId=j["settings"].get("voice", "Joanna"),
+            OutputFormat="mp3", OutputS3BucketName=bucket, OutputS3KeyPrefix=key,
+        )["SynthesisTask"]["TaskId"]
+    elif s == "bedrock":
+        response = client("bedrock-runtime").invoke_model(
+            modelId=os.environ["ELI_MODEL"], body=encode(j["settings"]),
+            contentType="application/json", accept="application/json")
+        j["remote"] = response.get("ResponseMetadata", {}).get("RequestId", "bedrock")
+    elif s == "rekognition":
+        obj = j["source"].split("/", 3)
+        j["remote"] = client("rekognition").start_label_detection(
+            Video={"S3Object": {"Bucket": obj[2], "Name": obj[3]}},
+            JobTag="ELI-" + j["id"])["JobId"]
+    elif s == "comprehend":
+        j["remote"] = client("comprehend").detect_sentiment(
+            Text=j["settings"].get("text", ""), LanguageCode=os.getenv("ELI_LANGUAGE", "en")[:2]
+        )["Sentiment"]
+    elif s == "translate":
+        j["remote"] = client("translate").translate_text(
+            Text=j["settings"].get("text", ""),
+            SourceLanguageCode=j["settings"].get("from", "auto"),
+            TargetLanguageCode=j["settings"].get("to", "en"))["TranslatedText"][:200]
+    elif s == "textract":
+        obj = j["source"].split("/", 3)
+        j["remote"] = client("textract").start_document_text_detection(
+            DocumentLocation={"S3Object": {"Bucket": obj[2], "Name": obj[3]}},
+            JobTag="ELI-" + j["id"])["JobId"]
+    elif s == "sqs":
+        j["remote"] = client("sqs").send_message(
+            QueueUrl=os.environ["ELI_QUEUE_URL"], MessageBody=json.dumps(j))["MessageId"]
+    elif s == "sns":
+        j["remote"] = client("sns").publish(
+            TopicArn=os.environ["ELI_TOPIC"], Subject="ELI Studio project",
+            Message=json.dumps(j))["MessageId"]
+    elif s == "stepfunctions":
+        j["remote"] = client("stepfunctions").start_execution(
+            stateMachineArn=os.environ["ELI_STATE_MACHINE"], name="ELI-" + j["id"],
+            input=json.dumps(j))["executionArn"]
     return j
 
 
@@ -428,10 +483,11 @@ def main(argv=None):
             parser.error(str(exc))
         print("Queued", args.job_id)
     elif args.command == "queue":
-        if args.service in ("batch", "mediaconvert") and not args.argument:
+        if args.service in SOURCE_SERVICES | SETTINGS_SERVICES and not args.argument:
             parser.error(args.service + " needs an argument")
-        settings = json.loads(Path(args.argument).read_bytes()) if args.service == "mediaconvert" else None
-        print(enqueue(args.name, args.service, args.argument, settings))
+        settings = json.loads(Path(args.argument).read_bytes()) if args.service in SETTINGS_SERVICES else None
+        source = args.argument if args.service in SOURCE_SERVICES else None
+        print(enqueue(args.name, args.service, source, settings))
     else:
         if args.watch is not None and args.watch < 1:
             parser.error("--watch requires a positive number of seconds")
