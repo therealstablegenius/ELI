@@ -143,6 +143,36 @@ def require_space(root, need):
         )
 
 
+_verified = {}
+
+
+def verified(folder):
+    """{"ok", "head"} from the ledger chain check, cached per head revision.
+    None when there is no ledger history or the check cannot run."""
+    import eli_saas_core as ledger
+    from contextlib import closing
+
+    try:
+        with closing(ledger.db_for(folder)) as db:
+            rev, head = ledger.latest(db, ledger.scope(folder))
+    except Exception:
+        return None
+    if not rev:
+        return None
+    key = str(Path(folder).resolve())
+    if _verified.get(key, (None,))[0] == (rev, head):
+        return _verified[key][1]
+    try:
+        ledger.verify_chain(folder)
+        result = {"ok": True, "head": head}
+    except ValueError:
+        result = {"ok": False, "head": head}
+    except Exception:
+        return None
+    _verified[key] = ((rev, head), result)
+    return result
+
+
 def execute(root, cmd):
     """Run one command against ROOT. Returns (result, audit detail).
 
@@ -173,7 +203,12 @@ def execute(root, cmd):
             )
             # After the commit: a crash here is rolled forward on recall.
             store.publish(folder, ref[0])
-        return {"path": str(folder), "revision": rev}, detail
+        result = {"path": str(folder), "revision": rev}
+        if (v := verified(folder)) is not None:
+            result["verified"] = v
+        return result, detail
     result = store.load(folder, cmd.type)
     result["revision"] = ledger.revision(folder)
+    if (v := verified(folder)) is not None:
+        result["verified"] = v
     return result, result.get("index")

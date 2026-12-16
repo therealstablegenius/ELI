@@ -23,7 +23,7 @@ NAME = "Beat"
 
 def strip_meta(d):
     d = copy.deepcopy(d)
-    for key in ("versions", "index", "revision", "warnings"):
+    for key in ("versions", "index", "revision", "warnings", "verified"):
         d.pop(key, None)
     return d
 

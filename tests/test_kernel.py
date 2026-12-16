@@ -118,6 +118,7 @@ INVALID = {
     "strip channel": lambda d: d["mixer"]["strips"][0].update(channel=17),
     "strip transpose": lambda d: d["mixer"]["strips"][0].update(transpose=-25),
     "strip solo type": lambda d: d["mixer"]["strips"][0].update(solo=None),
+    "schema version": lambda d: d.update(schema_version=99),
     "too many raw hits": lambda d: d.update(raw=d["raw"][:1] * (k.MAX_RAW + 1)),
 }
 
@@ -155,6 +156,7 @@ VALID = {
     "raw fractional offset": lambda d: d["raw"][0].update(offset=-89.5),
     "strip name 20": lambda d: d["mixer"]["strips"][0].update(name="x" * 20),
     "zero gain": lambda d: track(d)[0].update(gain=0),
+    "schema version 1": lambda d: d.update(schema_version=1),
     "unknown editor key kept": lambda d: d.update(futureField={"a": 1}),
 }
 

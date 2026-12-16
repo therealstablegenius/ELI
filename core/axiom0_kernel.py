@@ -218,6 +218,8 @@ def verify(d, frames):
 
 def extended(d, frames):
     """Checks added for the write gate. Optional keys are checked only when present."""
+    if "schema_version" in d and (type(d["schema_version"]) is not int or d["schema_version"] != 1):
+        raise ValueError("Unsupported schema_version")
     for key in ("quant", "beatGain"):
         if key in d:
             check(d[key], *LIMITS[key], name=key)
