@@ -176,7 +176,7 @@ export function build(baseDir) {
         '<meta property="og:title" content="ELI V53 Studio • Howard Rice Media">'+
         '<meta property="og:image" content="https://eliworkstation.com/assets/eli-cover.webp">'+
         '<body>'+sleeve+'<main hidden>')
-        .replace('</header>', '<button id="cloudBtn">Cloud</button><button id="coverBtn">Home</button></header>')
+        .replace('</header>', '<button id="coverBtn">Home</button></header>')
         .replace('</html>', '<script src="assets/launcher.js"></script></body></html>')
     }
     let rewrittenCount = 0

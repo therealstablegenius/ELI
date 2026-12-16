@@ -149,15 +149,15 @@
       if (task.file.blob.size > task.max) throw Error('Saved locally. Cloud limit: '+size(task.max)+' per project.')
       for (let attempt=0;;attempt++) {
         signal.throwIfAborted()
-        if (!host.entitled() || !host.customer()) throw Error('Saved locally. Sign in to Studio to upload.')
+        if (!host.entitled() || !host.customer()) throw Error('Saved locally in this browser.')
         progress(task,'Saved locally. Uploading…',0)
         const {status,data} = navigator.onLine ? await put(task) : {status:0}
         if (status===409 && data?.head) {
           task.conflict = data.head
-          badge(task,'Conflict · Disk → Cloud','warn')
+          badge(task,'Conflict · saved locally','warn')
           showTransfer()
           if (view) refresh(view).catch(()=>{})
-          else host.say('Cloud conflict • open Disk → Cloud to choose')
+          else host.say('Cloud conflict • your local copy is kept')
           return
         }
         if (status===200 && data?.id===task.id && data.revision===task.base+1) {
@@ -174,7 +174,7 @@
       }
     } catch (e) {
       if (signal.aborted) finish('Cloud save cancelled.','Cancelled','off')
-      else finish(e.message,'Save not confirmed · Disk → Cloud','bad')
+      else finish(e.message,'Save not confirmed · saved locally','bad')
     }
   }
   function finish(message,label,tone) {
