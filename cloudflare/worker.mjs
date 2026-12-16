@@ -369,16 +369,16 @@ export async function mintBeta(secret, days) {
   }
 }
 
-function betaAccount(env,id,expiration,readOnly=false) {
+function betaAccount(env,tenant,expiration,readOnly=false) {
   const blocked = (env.ELI_BETA_REVOKED || '').toUpperCase().split(',').map(v => v.trim())
-  if (blocked.includes(id)) return null
+  if (blocked.includes(tenant.split('_')[0])) return null
   let expires = expiration
   if (env.ELI_BETA_UNTIL) {
     const stop = Date.parse(env.ELI_BETA_UNTIL)
     expires = Number.isFinite(stop) ? Math.min(expires,Math.floor(stop/1000)) : 0
   }
   const active = !readOnly && betaEnabled(env) && now() < expires
-  return {customer:'beta_' + id, plan:'beta', beta:true, active, expires}
+  return {customer:'beta_' + tenant, plan:'beta', beta:true, active, expires}
 }
 
 async function redeem(env,code) {
@@ -387,13 +387,16 @@ async function redeem(env,code) {
   if (!match || !equal(match[2],await betaMac(env.ELI_LICENSE_SECRET,match[1]))) return null
   const data = decode32(match[1])
   const id = hex(data.slice(0,5)).toUpperCase()
-  return betaAccount(env,id,(data[5]*256 + data[6])*86400)
+  // The invitation identifies a revocation group, not a project library.
+  // Each successful claim gets an independent 128-bit tenant suffix.
+  const claim = hex(crypto.getRandomValues(new Uint8Array(16))).toUpperCase()
+  return betaAccount(env,id + '_' + claim,(data[5]*256 + data[6])*86400)
 }
 
 // Access expires with the code. A differently signed reader cookie preserves
 // the same tenant for downloads after expiry; it can never authorize writes.
-async function betaToken(env,kind,id,expires) {
-  const token = kind + '.' + id + '.' + expires
+async function betaToken(env,kind,tenant,expires) {
+  const token = kind + '.' + tenant + '.' + expires
   return token + '.' + await hmac(env.ELI_LICENSE_SECRET,'eli-beta-session-v1:' + token)
 }
 
@@ -402,10 +405,10 @@ async function readBeta(env,read) {
   for (const [name,kind] of [[betaAccess,'beta'],[betaReader,'reader']]) {
     const token = read(name)
     if (!token) continue
-    const [,id,expires] = token.split('.')
-    if (!/^[A-F0-9]{10}$/.test(id) || !/^\d{10}$/.test(expires)) continue
-    if (!equal(token,await betaToken(env,kind,id,expires))) continue
-    return betaAccount(env,id,Number(expires),kind === 'reader')
+    const [,tenant,expires] = token.split('.')
+    if (!/^[A-F0-9]{10}_[A-F0-9]{32}$/.test(tenant) || !/^\d{10}$/.test(expires)) continue
+    if (!equal(token,await betaToken(env,kind,tenant,expires))) continue
+    return betaAccount(env,tenant,Number(expires),kind === 'reader')
   }
   return null
 }
@@ -423,9 +426,9 @@ function betaPlan(env,ready,account) {
 
 async function betaSession(env,ready,account) {
   const response = json(betaPlan(env,ready,account))
-  const {customer,expires} = account, id = customer.slice(5), age = expires - now()
-  response.headers.append('Set-Cookie',cookie(betaAccess,await betaToken(env,'beta',id,expires),age))
-  response.headers.append('Set-Cookie',cookie(betaReader,await betaToken(env,'reader',id,expires),age + 31536000))
+  const {customer,expires} = account, tenant = customer.slice(5), age = expires - now()
+  response.headers.append('Set-Cookie',cookie(betaAccess,await betaToken(env,'beta',tenant,expires),age))
+  response.headers.append('Set-Cookie',cookie(betaReader,await betaToken(env,'reader',tenant,expires),age + 31536000))
   return response
 }
 

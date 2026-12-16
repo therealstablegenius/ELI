@@ -32,10 +32,20 @@ function put(name, value) {
   console.log('Saved ' + name)
 }
 
-async function license() {
-  const result = spawnSync(process.execPath, [wrangler,'secret','list','--format','json'], {encoding:'utf8'})
+function secretNames() {
+  const {ELI_LICENSE_SECRET, ...childEnv} = process.env
+  const result = spawnSync(process.execPath, [wrangler,'secret','list','--format','json'], {encoding:'utf8',env:childEnv})
   if (result.status !== 0) throw new SetupError('Could not check Worker secret names. Confirm this Worker is deployed.')
-  const names = JSON.parse(result.stdout).map(entry => entry.name)
+  try {
+    const entries = JSON.parse(result.stdout)
+    if (Array.isArray(entries) && entries.every(entry => typeof entry?.name === 'string' && entry.name))
+      return entries.map(entry => entry.name)
+  } catch {}
+  throw new SetupError('Could not verify the Worker’s existing secret names. No secrets were changed.')
+}
+
+async function license() {
+  const names = secretNames()
   if (names.includes('ELI_LICENSE_SECRET')) return
   console.log('Without a separate license secret, rotating the Stripe key signs everyone out and invalidates restore keys.')
   if (names.includes('ELI_STRIPE_KEY') && await ask('Adding one now also signs existing buyers out. Type ADD to proceed: ') !== 'ADD')
@@ -207,10 +217,11 @@ async function setupProducts() {
 
 async function beta(args) {
   const flags = {count:'1', days:'14', host:'https://eliworkstation.com'}
-  let install = false
+  let install = false, rotate = false
   while (args.length) {
     const name = args.shift()
     if (name === '--install') { install = true; continue }
+    if (name === '--rotate-secret') { rotate = true; continue }
     if (!['--count','--days','--host'].includes(name) || !args.length)
       throw new SetupError('Use beta [--count N] [--days D] [--host https://your-site] [--install]. Never pass secrets as arguments.')
     flags[name.slice(2)] = args.shift()
@@ -218,7 +229,12 @@ async function beta(args) {
   if (!/^[1-9]\d{0,3}$/.test(flags.count) || Number(flags.count) > 1000 ||
       !/^[1-9]\d{0,3}$/.test(flags.days) || Number(flags.days) > 3650)
     throw new SetupError('Use 1 to 1000 codes and 1 to 3650 days.')
+  if (rotate && !install) throw new SetupError('--rotate-secret requires --install. No secrets were changed.')
   const host = new URL(webhookURL(flags.host)).origin
+  if (install && secretNames().includes('ELI_LICENSE_SECRET')) {
+    if (!rotate) throw new SetupError('ELI_LICENSE_SECRET already exists. No secrets were changed. Set ELI_BETA to 1 and omit --install to issue codes. Only use --install --rotate-secret to deliberately replace the signing secret.')
+    console.error('WARNING: REPLACING ELI_LICENSE_SECRET. A different value signs everyone out, invalidates paid restore keys and beta codes, and removes browser access to beta projects.')
+  }
   let secret = process.env.ELI_LICENSE_SECRET
   if (!secret && stdin.isTTY) secret = await hidden('Paste the ELI_LICENSE_SECRET from your password manager')
   if (!secret && !stdin.isTTY) {
