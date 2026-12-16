@@ -2,6 +2,7 @@ from eli_saas_core import workspace_root
 import eli_saas_core as ledger
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from core import disk_store as store
+from core import commands
 from core.axiom0_kernel import proposal, audit
 from ai.ollama_bridge import suggest
 from pathlib import Path
@@ -23,7 +24,68 @@ class Station(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_proxy(self, encoded, key):
+        """Serve a preview proxy with single-range support for <video> seeking."""
+        from urllib.parse import unquote
+
+        name = unquote(encoded)
+        if not re.fullmatch("[A-Za-z0-9 _-]{1,60}", name) or not name.strip():
+            return self.send_error(404)
+        folder = ROOT / name
+        try:
+            if not folder.is_dir() or not video.file(folder, key).is_file():
+                return self.send_error(404)
+            path = video.proxy(folder, key)
+            store.prune_proxies(ROOT, keep=path)
+        except ValueError as e:
+            return self.reply(str(e).encode(), 400, "text/plain")
+        size = path.stat().st_size
+        start, end, status = 0, size - 1, 200
+        spec = self.headers.get("Range")
+        if spec:
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", spec.strip())
+            if m and (m[1] or m[2]):
+                if m[1]:
+                    start = int(m[1])
+                    end = min(int(m[2]), size - 1) if m[2] else size - 1
+                else:
+                    start = max(0, size - int(m[2]))
+                    if not int(m[2]):
+                        start = size
+                if start >= size or start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                status = 206
+            # Multiple or malformed ranges: ignore the header and send it all.
+        self.send_response(status)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        with path.open("rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(left, 2**20))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
     def do_GET(self):
+        m = re.fullmatch(
+            r"/proxy/([^/?#]{1,200})/([a-f0-9]{64}\.(?:mp4|mov|mkv|webm|wav|m4v))",
+            self.path,
+        )
+        if m:
+            if self.headers.get("Host") != HOST:
+                return self.send_error(404)
+            return self.send_proxy(m[1], m[2])
         if re.fullmatch(r"/assets/(panel[0-3]\.webp|fflate\.js)",self.path):
             file=Path(__file__).parent/self.path[1:]
             return self.reply(file.read_bytes(),200,"image/webp" if file.suffix==".webp" else "text/javascript")
@@ -49,7 +111,10 @@ class Station(BaseHTTPRequestHandler):
         action = self.path[1:]
         name = ""
         try:
-            n = int(self.headers["Content-Length"])
+            try:
+                n = int(self.headers["Content-Length"])
+            except (TypeError, ValueError):
+                raise commands.CommandError("Missing Content-Length") from None
             if action.startswith("upload/"):
                 from urllib.parse import unquote
 
@@ -64,6 +129,9 @@ class Station(BaseHTTPRequestHandler):
                     "mkv",
                 ):
                     raise ValueError("Unsupported file")
+                if not 0 < n <= 8 * 1024**3:
+                    raise commands.CommandError("Limit is 8 GiB per media file")
+                commands.require_space(ROOT, n)
                 key = video.upload(ROOT / name, self.rfile, n, ext)
                 duration = video.probe(video.file(ROOT / name, key))
                 audit(ROOT, name, "media", True, key)
@@ -99,9 +167,9 @@ class Station(BaseHTTPRequestHandler):
             if action == "sync_status":
                 return self.reply(store.encode(ledger.sync_status(folder)))
             if action == "proxy":
-                return self.reply(
-                    video.proxy(folder, payload["key"]).read_bytes(), 200, "video/mp4"
-                )
+                path = video.proxy(folder, payload["key"])
+                store.prune_proxies(ROOT, keep=path)
+                return self.reply(path.read_bytes(), 200, "video/mp4")
             if action == "queue":
                 runtime = globals().get("RUNTIME")
                 if runtime:
@@ -129,35 +197,38 @@ class Station(BaseHTTPRequestHandler):
                 result = detail = proposal(values)
             else:
                 with lock:
-                    if action == "save":
-                        auto = bool(payload.get("auto"))
-                        if auto:
-                            if ledger.revision(folder) != payload.get("expected"):
-                                raise ValueError("Recall latest revision first")
-                            detail = store.save(folder, payload["state"], True)
-                            rev = ledger.revision(folder)
-                        else:
-                            rev, detail = ledger.transition(
-                                folder,
-                                payload.get("expected"),
-                                "save",
-                                lambda: store.save(folder, payload["state"]),
-                            )
-                        if auto:
-                            action = "autosave"
-                        result = {"path": str(folder), "revision": rev}
-                    elif action in ["load", "previous", "forward", "recover"]:
-                        result = store.load(folder, action)
-                        result["revision"] = ledger.revision(folder)
-                        detail = result.get("index")
-                    else:
-                        raise ValueError("Unknown action")
+                    cmd = commands.envelope(action, payload)
+                    action = cmd.type
+                    result, detail = commands.execute(ROOT, cmd)
             audit(ROOT, name, action, True, detail)
             self.reply(store.encode(result))
         except Exception as e:
             if action != "sync_status":
                 audit(ROOT, str(name), action, False, str(e))
-            self.reply(str(e).encode(), 400, "text/plain")
+            self.fail(e, name)
+
+    def fail(self, e, name):
+        """400 with the message as text (what the page shows) plus a short code
+        and context in headers, or as JSON when the client asks for it."""
+        revision = None
+        try:
+            if commands.PROJECT.fullmatch(str(name)) and (ROOT / name).is_dir():
+                revision = ledger.revision(ROOT / name)
+        except Exception:
+            pass
+        info = dict(error=str(e), code=commands.code(e), project=name or None, revision=revision)
+        if "application/json" in (self.headers.get("Accept") or ""):
+            data, kind = store.encode(info), "application/json"
+        else:
+            data, kind = str(e).encode(), "text/plain"
+        self.send_response(400)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-ELI-Error", info["code"])
+        if revision is not None:
+            self.send_header("X-ELI-Revision", str(revision))
+        self.end_headers()
+        self.wfile.write(data)
 
 
 if __name__ == "__main__":
