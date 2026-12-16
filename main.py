@@ -86,9 +86,12 @@ class Station(BaseHTTPRequestHandler):
             if self.headers.get("Host") != HOST:
                 return self.send_error(404)
             return self.send_proxy(m[1], m[2])
-        if re.fullmatch(r"/assets/(panel[0-3]\.webp|fflate\.js)",self.path):
+        if re.fullmatch(r"/assets/(panel[0-3]\.webp|fflate\.js|plugins\.js|plugins/(catalog|free|studio)\.json|plugins/preview/[a-z0-9-]+\.bin)",self.path):
             file=Path(__file__).parent/self.path[1:]
-            return self.reply(file.read_bytes(),200,"image/webp" if file.suffix==".webp" else "text/javascript")
+            if not file.is_file():
+                return self.send_error(404)
+            kind={".webp":"image/webp",".json":"application/json",".bin":"application/octet-stream"}.get(file.suffix,"text/javascript")
+            return self.reply(file.read_bytes(),200,kind)
         if self.path == "/capabilities" and self.headers.get("Host") == HOST:
             from core.adapters import default_registry
             return self.reply(store.encode(default_registry().capabilities()))
