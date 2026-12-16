@@ -1,0 +1,722 @@
+[
+  {
+    "tick": 0,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 480,
+    "fps": 30,
+    "ratio": [
+      30,
+      1
+    ],
+    "seconds": [
+      0,
+      1
+    ],
+    "sample": 0,
+    "frame": 0,
+    "frameSample": 0,
+    "sampleFrame": 0,
+    "containingFrame": 0
+  },
+  {
+    "tick": 48,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 96,
+    "fps": 30,
+    "ratio": [
+      30,
+      1
+    ],
+    "seconds": [
+      1,
+      4
+    ],
+    "sample": 12000,
+    "frame": 8,
+    "frameSample": 12800,
+    "sampleFrame": 8,
+    "containingFrame": 7
+  },
+  {
+    "tick": 145,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 30,
+    "ratio": [
+      30,
+      1
+    ],
+    "seconds": [
+      145,
+      1096
+    ],
+    "sample": 5835,
+    "frame": 4,
+    "frameSample": 5880,
+    "sampleFrame": 4,
+    "containingFrame": 3
+  },
+  {
+    "tick": 9216123,
+    "rate": 96000,
+    "bpm": 191,
+    "ppqn": 480,
+    "fps": 30,
+    "ratio": [
+      30,
+      1
+    ],
+    "seconds": [
+      9216123,
+      1528
+    ],
+    "sample": 579023435,
+    "frame": 180945,
+    "frameSample": 579024000,
+    "sampleFrame": 180945,
+    "containingFrame": 180944
+  },
+  {
+    "tick": 3273,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 30,
+    "ratio": [
+      30,
+      1
+    ],
+    "seconds": [
+      3273,
+      1096
+    ],
+    "sample": 131697,
+    "frame": 90,
+    "frameSample": 132300,
+    "sampleFrame": 90,
+    "containingFrame": 89
+  },
+  {
+    "tick": 3177,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 30,
+    "ratio": [
+      30,
+      1
+    ],
+    "seconds": [
+      3177,
+      1096
+    ],
+    "sample": 127834,
+    "frame": 87,
+    "frameSample": 127890,
+    "sampleFrame": 87,
+    "containingFrame": 86
+  },
+  {
+    "tick": 0,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 480,
+    "fps": 29.97,
+    "ratio": [
+      30000,
+      1001
+    ],
+    "seconds": [
+      0,
+      1
+    ],
+    "sample": 0,
+    "frame": 0,
+    "frameSample": 0,
+    "sampleFrame": 0,
+    "containingFrame": 0
+  },
+  {
+    "tick": 48,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 96,
+    "fps": 29.97,
+    "ratio": [
+      30000,
+      1001
+    ],
+    "seconds": [
+      1,
+      4
+    ],
+    "sample": 12000,
+    "frame": 7,
+    "frameSample": 11212,
+    "sampleFrame": 7,
+    "containingFrame": 7
+  },
+  {
+    "tick": 145,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 29.97,
+    "ratio": [
+      30000,
+      1001
+    ],
+    "seconds": [
+      145,
+      1096
+    ],
+    "sample": 5835,
+    "frame": 4,
+    "frameSample": 5886,
+    "sampleFrame": 4,
+    "containingFrame": 3
+  },
+  {
+    "tick": 9216123,
+    "rate": 96000,
+    "bpm": 191,
+    "ppqn": 480,
+    "fps": 29.97,
+    "ratio": [
+      30000,
+      1001
+    ],
+    "seconds": [
+      9216123,
+      1528
+    ],
+    "sample": 579023435,
+    "frame": 180764,
+    "frameSample": 579023245,
+    "sampleFrame": 180764,
+    "containingFrame": 180764
+  },
+  {
+    "tick": 3273,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 29.97,
+    "ratio": [
+      30000,
+      1001
+    ],
+    "seconds": [
+      3273,
+      1096
+    ],
+    "sample": 131697,
+    "frame": 89,
+    "frameSample": 130961,
+    "sampleFrame": 90,
+    "containingFrame": 89
+  },
+  {
+    "tick": 3177,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 29.97,
+    "ratio": [
+      30000,
+      1001
+    ],
+    "seconds": [
+      3177,
+      1096
+    ],
+    "sample": 127834,
+    "frame": 87,
+    "frameSample": 128018,
+    "sampleFrame": 87,
+    "containingFrame": 86
+  },
+  {
+    "tick": 0,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 480,
+    "fps": 23.976,
+    "ratio": [
+      24000,
+      1001
+    ],
+    "seconds": [
+      0,
+      1
+    ],
+    "sample": 0,
+    "frame": 0,
+    "frameSample": 0,
+    "sampleFrame": 0,
+    "containingFrame": 0
+  },
+  {
+    "tick": 48,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 96,
+    "fps": 23.976,
+    "ratio": [
+      24000,
+      1001
+    ],
+    "seconds": [
+      1,
+      4
+    ],
+    "sample": 12000,
+    "frame": 6,
+    "frameSample": 12012,
+    "sampleFrame": 6,
+    "containingFrame": 5
+  },
+  {
+    "tick": 145,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 23.976,
+    "ratio": [
+      24000,
+      1001
+    ],
+    "seconds": [
+      145,
+      1096
+    ],
+    "sample": 5835,
+    "frame": 3,
+    "frameSample": 5519,
+    "sampleFrame": 3,
+    "containingFrame": 3
+  },
+  {
+    "tick": 9216123,
+    "rate": 96000,
+    "bpm": 191,
+    "ppqn": 480,
+    "fps": 23.976,
+    "ratio": [
+      24000,
+      1001
+    ],
+    "seconds": [
+      9216123,
+      1528
+    ],
+    "sample": 579023435,
+    "frame": 144611,
+    "frameSample": 579022444,
+    "sampleFrame": 144611,
+    "containingFrame": 144611
+  },
+  {
+    "tick": 3273,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 23.976,
+    "ratio": [
+      24000,
+      1001
+    ],
+    "seconds": [
+      3273,
+      1096
+    ],
+    "sample": 131697,
+    "frame": 72,
+    "frameSample": 132433,
+    "sampleFrame": 72,
+    "containingFrame": 71
+  },
+  {
+    "tick": 3177,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 23.976,
+    "ratio": [
+      24000,
+      1001
+    ],
+    "seconds": [
+      3177,
+      1096
+    ],
+    "sample": 127834,
+    "frame": 69,
+    "frameSample": 126915,
+    "sampleFrame": 70,
+    "containingFrame": 69
+  },
+  {
+    "tick": 0,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 480,
+    "fps": 59.94,
+    "ratio": [
+      60000,
+      1001
+    ],
+    "seconds": [
+      0,
+      1
+    ],
+    "sample": 0,
+    "frame": 0,
+    "frameSample": 0,
+    "sampleFrame": 0,
+    "containingFrame": 0
+  },
+  {
+    "tick": 48,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 96,
+    "fps": 59.94,
+    "ratio": [
+      60000,
+      1001
+    ],
+    "seconds": [
+      1,
+      4
+    ],
+    "sample": 12000,
+    "frame": 15,
+    "frameSample": 12012,
+    "sampleFrame": 15,
+    "containingFrame": 14
+  },
+  {
+    "tick": 145,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 59.94,
+    "ratio": [
+      60000,
+      1001
+    ],
+    "seconds": [
+      145,
+      1096
+    ],
+    "sample": 5835,
+    "frame": 8,
+    "frameSample": 5886,
+    "sampleFrame": 8,
+    "containingFrame": 7
+  },
+  {
+    "tick": 9216123,
+    "rate": 96000,
+    "bpm": 191,
+    "ppqn": 480,
+    "fps": 59.94,
+    "ratio": [
+      60000,
+      1001
+    ],
+    "seconds": [
+      9216123,
+      1528
+    ],
+    "sample": 579023435,
+    "frame": 361528,
+    "frameSample": 579023245,
+    "sampleFrame": 361528,
+    "containingFrame": 361528
+  },
+  {
+    "tick": 3273,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 59.94,
+    "ratio": [
+      60000,
+      1001
+    ],
+    "seconds": [
+      3273,
+      1096
+    ],
+    "sample": 131697,
+    "frame": 179,
+    "frameSample": 131697,
+    "sampleFrame": 179,
+    "containingFrame": 179
+  },
+  {
+    "tick": 3177,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 59.94,
+    "ratio": [
+      60000,
+      1001
+    ],
+    "seconds": [
+      3177,
+      1096
+    ],
+    "sample": 127834,
+    "frame": 174,
+    "frameSample": 128018,
+    "sampleFrame": 174,
+    "containingFrame": 173
+  },
+  {
+    "tick": 0,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 480,
+    "fps": 29.971,
+    "ratio": [
+      29971,
+      1000
+    ],
+    "seconds": [
+      0,
+      1
+    ],
+    "sample": 0,
+    "frame": 0,
+    "frameSample": 0,
+    "sampleFrame": 0,
+    "containingFrame": 0
+  },
+  {
+    "tick": 48,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 96,
+    "fps": 29.971,
+    "ratio": [
+      29971,
+      1000
+    ],
+    "seconds": [
+      1,
+      4
+    ],
+    "sample": 12000,
+    "frame": 7,
+    "frameSample": 11211,
+    "sampleFrame": 7,
+    "containingFrame": 7
+  },
+  {
+    "tick": 145,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 29.971,
+    "ratio": [
+      29971,
+      1000
+    ],
+    "seconds": [
+      145,
+      1096
+    ],
+    "sample": 5835,
+    "frame": 4,
+    "frameSample": 5886,
+    "sampleFrame": 4,
+    "containingFrame": 3
+  },
+  {
+    "tick": 9216123,
+    "rate": 96000,
+    "bpm": 191,
+    "ppqn": 480,
+    "fps": 29.971,
+    "ratio": [
+      29971,
+      1000
+    ],
+    "seconds": [
+      9216123,
+      1528
+    ],
+    "sample": 579023435,
+    "frame": 180770,
+    "frameSample": 579023723,
+    "sampleFrame": 180770,
+    "containingFrame": 180769
+  },
+  {
+    "tick": 3273,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 29.971,
+    "ratio": [
+      29971,
+      1000
+    ],
+    "seconds": [
+      3273,
+      1096
+    ],
+    "sample": 131697,
+    "frame": 90,
+    "frameSample": 132429,
+    "sampleFrame": 90,
+    "containingFrame": 89
+  },
+  {
+    "tick": 3177,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 29.971,
+    "ratio": [
+      29971,
+      1000
+    ],
+    "seconds": [
+      3177,
+      1096
+    ],
+    "sample": 127834,
+    "frame": 87,
+    "frameSample": 128014,
+    "sampleFrame": 87,
+    "containingFrame": 86
+  },
+  {
+    "tick": 0,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 480,
+    "fps": 23.98,
+    "ratio": [
+      1199,
+      50
+    ],
+    "seconds": [
+      0,
+      1
+    ],
+    "sample": 0,
+    "frame": 0,
+    "frameSample": 0,
+    "sampleFrame": 0,
+    "containingFrame": 0
+  },
+  {
+    "tick": 48,
+    "rate": 48000,
+    "bpm": 120,
+    "ppqn": 96,
+    "fps": 23.98,
+    "ratio": [
+      1199,
+      50
+    ],
+    "seconds": [
+      1,
+      4
+    ],
+    "sample": 12000,
+    "frame": 6,
+    "frameSample": 12011,
+    "sampleFrame": 6,
+    "containingFrame": 5
+  },
+  {
+    "tick": 145,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 23.98,
+    "ratio": [
+      1199,
+      50
+    ],
+    "seconds": [
+      145,
+      1096
+    ],
+    "sample": 5835,
+    "frame": 3,
+    "frameSample": 5518,
+    "sampleFrame": 3,
+    "containingFrame": 3
+  },
+  {
+    "tick": 9216123,
+    "rate": 96000,
+    "bpm": 191,
+    "ppqn": 480,
+    "fps": 23.98,
+    "ratio": [
+      1199,
+      50
+    ],
+    "seconds": [
+      9216123,
+      1528
+    ],
+    "sample": 579023435,
+    "frame": 144635,
+    "frameSample": 579022519,
+    "sampleFrame": 144635,
+    "containingFrame": 144635
+  },
+  {
+    "tick": 3273,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 23.98,
+    "ratio": [
+      1199,
+      50
+    ],
+    "seconds": [
+      3273,
+      1096
+    ],
+    "sample": 131697,
+    "frame": 72,
+    "frameSample": 132411,
+    "sampleFrame": 72,
+    "containingFrame": 71
+  },
+  {
+    "tick": 3177,
+    "rate": 44100,
+    "bpm": 137,
+    "ppqn": 480,
+    "fps": 23.98,
+    "ratio": [
+      1199,
+      50
+    ],
+    "seconds": [
+      3177,
+      1096
+    ],
+    "sample": 127834,
+    "frame": 70,
+    "frameSample": 128733,
+    "sampleFrame": 70,
+    "containingFrame": 69
+  }
+]
