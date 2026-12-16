@@ -44,13 +44,14 @@ def mock(page, plan, calls, extra=None):
             p = state["plan"]
             if p == "abort": return route.abort()
             return route.fulfill(json=p() if callable(p) else p)
+        # Sign out works even with checkout off (beta sessions).
+        if path == "signout": return route.fulfill(json={})
         if not (state["plan"] != "abort" and (state["plan"] if isinstance(state["plan"], dict) else {}).get("ready", True)):
             return route.fulfill(status=503, json={"error": "Billing disabled"})
         if path == "checkout":
             return route.fulfill(json={"url": "https://checkout.stripe.com/c/pay/test"})
         if path == "key": return route.fulfill(json={"key": KEY})
         if path == "portal": return route.fulfill(json={"url": "https://billing.stripe.com/p/session/test"})
-        if path == "signout": return route.fulfill(json={})
         if path == "restore": return route.fulfill(status=403, json={"error": "That restore key was not recognised"})
         return route.fulfill(status=404, json={"error": "Not found"})
     page.route("**/api/**", handle)
@@ -161,6 +162,10 @@ with sync_playwright() as pw:
         post = [x for x in calls if x[1] == "checkout"]
         assert post == [("POST", "checkout", json.dumps({"plan": plan}, separators=(",", ":")))], post
         c.close()
+    c, t = new(); calls = []; mock(t, FREE, calls, {"checkout": (200, {"url": "https://evil.example/pay"})}); ready(t)
+    t.evaluate("openPlans()"); t.click("#plans fieldset ~ .row button")
+    t.wait_for_function("document.querySelector('#studioNote').textContent.includes('could not be started')")
+    assert t.url.startswith(BASE); c.close()
     for status, body, expect in [(409, {"error": "Already subscribed", "portal": True}, "You already have a Studio subscription. Open Billing to manage it."),
                                  (409, {"error": "Already subscribed"}, "already has Studio"),
                                  (400, {"error": "Unknown plan"}, "not available right now"),
@@ -203,7 +208,7 @@ with sync_playwright() as pw:
     t.click("#studioBtn"); txt = t.inner_text("#plans")
     for s in ["Studio • Yearly • 64 tracks", "Cancels on Jan 1, 2027", "More than one Studio subscription", "Show restore key", "Sign out"]:
         assert s in txt, (s, txt)
-    assert "Choose how to pay" not in txt and "Copy" not in txt
+    assert "CHOOSE HOW TO PAY" not in txt and "Copy" not in txt
     assert "Your subscription will not renew after this purchase." in txt and "$79 once" in txt
     t.click("text=Show restore key"); t.wait_for_function(f"document.querySelector('#studioKey').textContent==={json.dumps(KEY)}")
     t.click("#plans .keybox button"); t.wait_for_function("document.querySelector('#plans .keybox button').textContent==='Copied'")
@@ -232,7 +237,7 @@ with sync_playwright() as pw:
     c, t = new(); mock(t, {**STUDIO, "tracks": 64, "active": False, "past_due": True}, []); ready(t)
     t.evaluate("openPlans()"); txt = t.inner_text("#plans")
     assert "Your last payment did not go through. Open Billing to update your card." in txt and t.evaluate("limit===16 && !allow64")
-    assert "Choose how to pay" not in txt
+    assert "CHOOSE HOW TO PAY" not in txt
     c.close()
     # Lifetime.
     c, t = new(); mock(t, {**STUDIO, "plan": "lifetime", "renews": None}, []); ready(t)
@@ -278,6 +283,74 @@ with sync_playwright() as pw:
     assert msg.startswith("64-track project requires Studio") and t.evaluate("document.querySelector('#plans').open && limit===16"), msg
     c.close()
     print("PASS 64-track project blocked and Plans offered")
+
+    # 8b. Beta access: works with or without Stripe; expired beta falls back to free.
+    EXP = 1798761600
+    BETA_ON = {**FREE, "ready": True, "beta": {"enabled": True}}
+    BETA_ONLY = {"ready": False, "tracks": 16, "beta": {"enabled": True}}
+    BETA_SESSION = dict(ready=False, customer=False, active=True, tracks=64, plan="beta", expires=EXP, beta={"enabled": True}, plans=[],
+                        trial_days=0, renews=None, cancel_at_period_end=False, trialing=False, past_due=False, duplicate=False,
+                        terms_url=None, support_email=None)
+    CODE = "ELIB-ABCDEFGHJKMN-0123456789abcdef01234567"
+    def beta_route(req):
+        code = json.loads(req.post_data)["code"]
+        if code == CODE: return 200, BETA_SESSION
+        if code == "OFF": return 404, {"error": "Not found"}
+        return 403, {"error": "That beta code is not valid"}
+    c, t = new(); calls = []; mock(t, BETA_ONLY, calls, {"beta": beta_route}); ready(t)
+    assert t.text_content("#studioBtn") == "Beta" and t.evaluate("!allow64 && limit===16")
+    t.evaluate("switchTo(11);upgrade()")
+    assert t.evaluate("document.querySelector('#plans').open")
+    txt = t.inner_text("#plans")
+    assert "ELI Studio beta" in txt and "Studio checkout is not enabled yet." in txt and "Have a beta code?" in txt, txt
+    assert "CHOOSE HOW TO PAY" not in txt and "Secure payment by Stripe" not in txt and "restore key" not in txt
+    if SHOTS: t.screenshot(path=SHOTS + "/beta_entry_1024x600.png")
+    t.fill("#betaCode", "ELIB-WRONG"); t.click("#plans button:text-is('Use code')")
+    t.wait_for_function("document.querySelector('#studioNote').textContent.includes('not recognised or has expired')")
+    t.fill("#betaCode", "OFF"); t.click("#plans button:text-is('Use code')")
+    t.wait_for_function("document.querySelector('#studioNote').textContent.includes('not open right now')")
+    assert t.evaluate("!allow64 && limit===16")
+    t.fill("#betaCode", "  " + CODE + " "); t.click("#plans button:text-is('Use code')")
+    t.wait_for_function("allow64===true")
+    assert t.evaluate("limit===64 && eliHost.entitled() && eliHost.customer()")
+    txt = t.inner_text("#plans")
+    assert "Beta • every Studio feature" in txt and "Beta access until Jan 1, 2027" in txt and "Have a beta code?" not in txt, txt
+    assert "Billing" not in txt and "Show restore key" not in txt
+    t.wait_for_function("document.querySelector('[data-badge=beta]')?.textContent==='Beta access until Jan 1, 2027'")
+    if SHOTS: t.screenshot(path=SHOTS + "/beta_active_1024x600.png")
+    t.keyboard.press("Escape"); t.evaluate("chooseTrack(40)"); assert t.evaluate("bank===40")
+    assert ("POST", "beta", json.dumps({"code": CODE}, separators=(",", ":"))) in calls
+    c.close()
+    # Link flow with Stripe configured: ?beta= is posted, stripped, unlocks without reload.
+    c, t = new(); calls = []; mock(t, BETA_ON, calls, {"beta": beta_route})
+    ready(t, BASE + "index.html?beta=" + CODE + "&x=1#k")
+    t.wait_for_function("allow64===true")
+    assert t.evaluate("location.search==='?x=1' && location.hash==='#k' && limit===64")
+    assert "Beta access until" in t.inner_text("#msg") and t.text_content("#studioBtn") == "Beta"
+    t.evaluate("openPlans()"); assert "CHOOSE HOW TO PAY" not in t.inner_text("#plans")
+    st_calls = [x[1] for x in calls]; assert st_calls.index("plan") < st_calls.index("beta")
+    c.close()
+    # Bad link code: Plans opens with the error, URL still stripped.
+    c, t = new(); calls = []; mock(t, BETA_ON, calls, {"beta": beta_route}); ready(t, BASE + "index.html?beta=nope")
+    t.wait_for_function("document.querySelector('#plans')?.open")
+    assert "not recognised or has expired" in note(t) and t.evaluate("location.search===''")
+    assert "Have a beta code?" in t.inner_text("#plans") and "CHOOSE HOW TO PAY" in t.inner_text("#plans"), t.inner_text("#plans")
+    c.close()
+    # Expired beta: free limits, projects readable (customer()), plans + new code offered.
+    c, t = new(); mock(t, {**BETA_SESSION, "ready": True, "active": False, "tracks": 16, "plans": PLANS, "trial_days": 7}, []); ready(t)
+    assert t.evaluate("!allow64 && limit===16 && !eliHost.entitled() && eliHost.customer()")
+    t.wait_for_function("document.querySelector('[data-badge=beta]')?.textContent==='Beta ended'")
+    t.evaluate("openPlans()"); txt = t.inner_text("#plans")
+    assert "beta access ended on Jan 1, 2027" in txt and "CHOOSE HOW TO PAY" in txt and "Have a beta code?" in txt, txt
+    c.close()
+    # Sign out clears beta.
+    c, t = new(); calls = []; st = mock(t, BETA_SESSION, calls); ready(t)
+    t.evaluate("openPlans()"); st["plan"] = BETA_ONLY
+    t.click("#plans button:text-is('Sign out')"); t.wait_for_function("!allow64")
+    assert ("POST", "signout", None) in calls and t.text_content("#studioBtn") == "Beta"
+    t.wait_for_function("!document.querySelector('[data-badge=beta]')")
+    c.close()
+    print("PASS beta: entry without Stripe, bad/off/good code, link strip, expired fallback, sign out")
 
     # 9. Local / desktop build: no billing, upgrade enables 64 locally, no /api calls.
     for url in (BASE + "ELI.html", "file://" + str(ROOT / "ELI.html")):

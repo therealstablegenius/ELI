@@ -53,6 +53,10 @@ nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4
 @media(max-width:1060px){nav button{font-size:10px}main{margin:0;padding:7px}#banks label{font-size:10px}}
 @media(max-width:910px){nav{display:flex;overflow-x:auto;flex-wrap:nowrap}nav button{flex:none;min-width:62px}#panel>*{margin-bottom:4px}}
 @media(max-height:660px){main{padding:6px;margin:0}article{height:calc(100dvh - 206px)}}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input,canvas{-webkit-tap-highlight-color:transparent}#pads,#pads button{touch-action:none;-webkit-touch-callout:none}canvas{touch-action:none}
+@media(pointer:coarse){header button,.rail button,#banks button,#banks select,article button,article select{min-height:44px}#pads button{min-height:44px}#matrix button{min-height:36px}}
+#badges{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}#badges:empty{display:none}#badges span{font:700 10px Arial;letter-spacing:.6px;text-transform:uppercase;padding:2px 6px;border:1px solid #5ebda6;border-radius:9px;color:#b3f3de;background:#0b1a1cbb;white-space:nowrap}
+#badges .warn{border-color:#ffb665;color:#ffd9a6}#badges .bad{border-color:#e85858;color:#ffc4c4}#badges .off{border-color:#68707a;color:#c2cad2}
 #plans{width:min(600px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:14px 16px;background:#0d151b;color:#eee;border:1px solid #827762;border-radius:10px;box-shadow:0 15px 36px #000b;font:14px system-ui;user-select:text}
 #plans [hidden]{display:none!important}#plans::backdrop{background:#05080bcc}
 #plans h2{margin:0 auto 0 0;font:900 italic 21px Arial;letter-spacing:-.5px;color:white}#plans h3{margin:0 0 4px;font:700 14px Arial;letter-spacing:.5px;color:#f5d29d}
@@ -66,6 +70,8 @@ nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4
 #plans .restore{border-top:1px solid #3d4650;margin-top:10px;padding-top:6px}#plans .restore label{color:#c9d3da;font-size:13px}#plans .restore input{flex:1;min-width:0;font:15px monospace;user-select:text}
 #plans .keybox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}#plans code{flex:1;min-width:0;padding:10px;background:#05090c;border:1px solid #5ebda6;border-radius:6px;color:#b3f3de;font:bold 15px monospace;overflow-wrap:anywhere;user-select:all}
 #plans .legal{display:block;border-top:1px solid #3d4650;margin-top:8px;padding-top:4px}#plans .legal p{font-size:12px;color:#9fb0bc;margin:3px 0}#plans .switch{border-top:1px solid #3d4650;margin-top:8px}#plans .on{color:#191717}#plans output{display:block;min-height:1.2em;color:#ffb665}#plans :focus-visible{outline:2px solid #ffb665;outline-offset:2px}
+@media(min-width:561px){#plans fieldset{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}#plans .period{align-items:flex-start;padding:8px}}
+@media(max-height:720px) and (min-width:561px){#plans{padding:10px 14px}#plans ul{line-height:1.3;font-size:13px}#plans .compare{margin:4px 0}#plans .compare section{padding:6px 8px}#plans .compare p{display:none}#plans p{margin:4px 0}#plans .row{margin:5px 0}#plans fieldset{margin:4px 0;padding:4px 8px 6px}#plans .legal{margin-top:4px}}
 @media(max-width:560px){#plans{padding:10px}#plans .compare{grid-template-columns:1fr}#plans h2{font-size:18px}}
 </style>
 <main><header><strong>ELI <em>V53</em><small>PRODUCTION STUDIO</small></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
@@ -78,7 +84,7 @@ nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4
 </div></article>
 <div class=rail><button onclick="nudge(-1)">−</button><output id=tempo>94 BPM</output><button onclick="nudge(1)">+</button><button onclick="tapTempo()">Tap</button><button onclick="switchTo(10)">Monitor</button></div></div>
 <div id=deck><div id=banks><select id=trk aria-label="Active track" onchange="choose(+this.value)"></select><button onclick="switchTo(11)">Tracks</button><label>HIT <b id=velnum></b><input id=vel aria-label="Pad velocity" type=range min=1 max=127 oninput="velocity=+this.value;$('velnum').textContent=velocity"></label><label>MASTER <b id=levelnum></b><input id=level aria-label="Master boost" type=range min=-24 max=12 oninput="master=+this.value;$('levelnum').textContent=master+' dB';syncEngine()"></label></div><div id=pads></div></div></section>
-<footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span>HOWARD RICE MEDIA　/　01</span></footer>
+<footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span id=badges role=group aria-label="Status"></span><span>HOWARD RICE MEDIA　/　01</span></footer>
 <input hidden type=file id=picker></main>
 <script type="text/plain" id=processor>
 // 480 PPQN. Swing positions are rounded to a 96 PPQN lattice.
@@ -435,7 +441,8 @@ const loadAsset = (name) => loadScript(eliAsset(name));
 const eliHost = Object.freeze({
   cloud: () => !!document.querySelector("meta[name=eli-cloud]"),
   entitled: () => { try { return allow64 } catch { return false } },
-  customer: () => { try { return !!studioPlan?.customer } catch { return false } },
+  // true for Stripe customers and for beta sessions (active or ended) so their cloud projects stay readable
+  customer: () => { try { return !!studioPlan?.customer || studioPlan?.plan === "beta" } catch { return false } },
   plan: () => { try { return studioPlan ? structuredClone(studioPlan) : null } catch { return null } },
   openPlans: () => openPlans(),
   say: (text) => say(String(text)),
@@ -443,6 +450,7 @@ const eliHost = Object.freeze({
   openProject: (d) => openProject(d),
   download: (data, name) => download(data, name),
   markSaved: () => { dirty = false },
+  cloudStatus: (text, tone = "") => { if (document.querySelector("meta[name=eli-cloud]")) setBadge("cloud", text == null ? null : "Cloud • " + String(text).slice(0, 40), ["", "warn", "bad", "off"].includes(tone) ? tone : "") },
   asset: eliAsset,
   load: loadAsset,
 });
@@ -625,10 +633,35 @@ function panic() {
   voices.clear();
   preview = null;
 }
+// All transport and pad drawing happens in requestAnimationFrame. Audio/clock callbacks only record what to show.
+const uiDraw = { step: null, flashes: new Map(), frame: 0 };
+function requestDraw() {
+  if (!uiDraw.frame) uiDraw.frame = requestAnimationFrame(drawFrame);
+}
+function showStep(s, k) {
+  uiDraw.step = [s, k];
+  requestDraw();
+}
+function drawFrame(now) {
+  uiDraw.frame = 0;
+  if (uiDraw.step) {
+    let [s, k] = uiDraw.step;
+    uiDraw.step = null;
+    $("meter").textContent = (k == null ? "" : "P" + (k + 1) + " • ") + (1 + (s >> 4)) + " • " + ((s % 16) + 1);
+    document.querySelectorAll(".now").forEach((e) => e.classList.remove("now"));
+    if (page === 0 && bar === s >> 4) $("s" + (s % 16))?.classList.add("now");
+  }
+  for (let [i, until] of uiDraw.flashes) {
+    let on = until > now;
+    $("p" + i)?.classList.toggle("hit", on);
+    if (!on) uiDraw.flashes.delete(i);
+  }
+  if (uiDraw.flashes.size) requestDraw();
+  if (uiDraw.badges) drawBadges();
+}
 function flash(i) {
-  let el = $("p" + i);
-  el.classList.add("hit");
-  setTimeout(() => el.classList.remove("hit"), 95);
+  uiDraw.flashes.set(i, performance.now() + 95);
+  requestDraw();
 }
 function hit(i, v = velocity,fromMidi=false) {
   init();
@@ -688,12 +721,7 @@ function tick(t) {
   }));
   setTimeout(
     () => {
-      if (id !== runId) return;
-      $("meter").textContent = 1 + (s >> 4) + " • " + ((s % 16) + 1);
-      document
-        .querySelectorAll(".now")
-        .forEach((e) => e.classList.remove("now"));
-      if (page === 0 && bar === s >> 4) $("s" + (s % 16))?.classList.add("now");
+      if (id === runId) showStep(s);
     },
     Math.max(0, (t - ctx.currentTime) * 1000),
   );
@@ -762,13 +790,17 @@ for (let j of range(16)) {
     "　" +
     keys[i].toUpperCase() +
     "</small><span></span>";
+  // Touch, pen and mouse use pointerdown (one per finger, so multi-touch works and there is no click delay).
+  // Keyboard activation of a focused pad arrives as a click with detail 0. Keys and MIDI also call hit().
   e.onpointerdown = (ev) => {
+    if (ev.button > 0) return;
     ev.preventDefault();
     hit(i);
   };
   e.onclick = (ev) => {
     if (!ev.detail) hit(i);
   };
+  e.oncontextmenu = (ev) => ev.preventDefault();
   $("pads").append(e);
 }
 drawPads();
@@ -1112,6 +1144,7 @@ function switchTo(i) {
   }
   page = i;
   render();
+  if (i === 7) pollSync();
 }
 function toggleStep(i) {
   let r = patterns[pattern][selected],
@@ -1634,7 +1667,9 @@ async function api(path, data) {
     body: JSON.stringify(data),
   });
   if (!r.ok) throw Error(await r.text());
-  return r.json();
+  let result = await r.json();
+  statusFromServer(path, result);
+  return result;
 }
 async function save(auto = false) {
   try {
@@ -1850,13 +1885,7 @@ async function boot() {
       pos = (e.s + 1) % (bars * 16);
       next = ctx.currentTime + stepDuration(e.s);
       history = [[ctx.currentTime, e.s]];
-      $("meter").textContent =
-        "P" + (e.k + 1) + " • " + (1 + (e.s >> 4)) + " • " + ((e.s % 16) + 1);
-      document
-        .querySelectorAll(".now")
-        .forEach((el) => el.classList.remove("now"));
-      if (page === 0 && bar === e.s >> 4)
-        $("s" + (e.s % 16))?.classList.add("now");
+      showStep(e.s, e.k);
       lanes[bank][e.k].forEach((r, i) => {
         if (r[e.s]) flash(i);
       });
@@ -2157,6 +2186,7 @@ async function audMix() {
   a.start();
 }
 async function libraryIO(key,value){
+ if(value!==undefined&&String(key).startsWith("beat:"))queueMicrotask(()=>{statusSaved=true;updateSaveBadge()})
  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("ELI-studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("library");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
  try{return await new Promise((resolve,reject)=>{const tx=db.transaction("library",value===undefined?"readonly":"readwrite"),s=tx.objectStore("library"),q=value===undefined?s.get(key):s.put(value,key);tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)})}finally{db.close()}
 }
@@ -2483,6 +2513,81 @@ function midiExport(){
  track(events)}
  download(new Blob([new Uint8Array([77,84,104,100,0,0,0,6,0,1,...word(chunks.length),1,224]),...chunks]),'ELI.mid')
 }
+// Status strip: one compact row of honest badges. A badge exists only when its feature does.
+// save: always (local-first) • axiom: when the server reports a verify result • ollama: after a desktop suggestion
+// aws: desktop sync outbox (/sync_status) • cloud: set by the Cloud module through eliHost.cloudStatus()
+const statusBadges = new Map(), BADGE_ORDER = ["beta", "save", "axiom", "ollama", "aws", "cloud"];
+let statusSaved = false, awsAvailable, syncInfo = null, syncTimer = 0;
+function setBadge(key, text, tone = "", title = "") {
+  let old = statusBadges.get(key);
+  if (text == null) { if (!old) return; statusBadges.delete(key) }
+  else if (old && old.text === text && old.tone === tone && old.title === title) return;
+  else statusBadges.set(key, { text: String(text), tone, title: String(title) });
+  uiDraw.badges = true;
+  requestDraw();
+}
+function drawBadges() {
+  uiDraw.badges = false;
+  let box = $("badges");
+  if (!box) return;
+  box.replaceChildren(...BADGE_ORDER.filter((k) => statusBadges.has(k)).map((k) => {
+    let b = statusBadges.get(k), e = document.createElement("span");
+    e.dataset.badge = k;
+    e.className = b.tone;
+    e.textContent = b.text;
+    if (b.title) e.title = b.title;
+    if (k === "aws" && syncInfo?.state === "conflict_fork_required") {
+      e.setAttribute("role", "button"); e.tabIndex = 0; e.style.cursor = "pointer";
+      e.onclick = e.onkeydown = (ev) => { if (ev.type === "click" || ev.key === "Enter") explainConflict() };
+    }
+    return e;
+  }));
+}
+function updateSaveBadge() {
+  let where = local ? "Disk" : "Browser";
+  if (dirty) setBadge("save", where + " • unsaved", "warn", "Changes since the last save. Press Save.");
+  else if (statusSaved) setBadge("save", where + " • saved" + (local && revision ? " r" + revision : ""), "", local ? "Saved to " + projectName : "Saved in this browser only");
+  else setBadge("save", "Local-first", "off", local ? "Projects save to this computer" : "Projects save in this browser");
+}
+function statusFromServer(path, result) {
+  if (!result || typeof result !== "object") return;
+  if (["save", "load", "previous", "forward", "recover"].includes(path)) {
+    statusSaved = true;
+    updateSaveBadge();
+    let v = result.verified;
+    if (typeof v === "boolean" || (v && typeof v === "object" && typeof v.ok === "boolean")) {
+      let ok = typeof v === "boolean" ? v : v.ok;
+      setBadge("axiom", ok ? "Axiom0 • verified" : "Axiom0 • check failed", ok ? "" : "bad", ok ? "Ledger chain verified by the local server" : "The local ledger did not verify. Keep this folder and check the server log.");
+    }
+    if (path === "save") pollSync();
+  }
+  if (path === "suggest" && typeof result.fallback === "boolean")
+    setBadge("ollama", result.fallback ? "Ollama • local defaults" : "Ollama • ready", result.fallback ? "off" : "", result.fallback ? "Ollama did not answer; built-in defaults were proposed" : "Suggestion from local Ollama");
+}
+async function pollSync() {
+  if (!local) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(pollSync, 30000);
+  if (document.hidden) return;
+  try {
+    if (awsAvailable === undefined) {
+      try { let c = await api("capabilities", { name: projectName }); awsAvailable = c?.adapters?.aws?.available } catch { awsAvailable = null }
+    }
+    let d = syncInfo = await api("sync_status", { name: projectName }), n = Number(d.pending_count) || 0;
+    if (d.state === "synced") setBadge("aws", "AWS • synced", "", "Cloud copy matches revision " + (d.local_tip?.revision ?? ""));
+    else if (d.state === "pending") setBadge("aws", awsAvailable === false ? "Local • " + n + " saved" : "AWS • " + n + " queued", "off", awsAvailable === false ? "Saved locally; AWS sync is not configured" : "Waiting to sync");
+    else if (d.state === "failed") setBadge("aws", "AWS • review needed", "bad", "A sync failed and will not retry on its own");
+    else if (d.state === "conflict_fork_required") setBadge("aws", "AWS • conflict", "bad", "Local work is kept. Tap for options.");
+    else setBadge("aws", null);
+  } catch { syncInfo = null; setBadge("aws", null) }
+}
+function explainConflict() {
+  let c = syncInfo?.conflict;
+  switchTo(7);
+  say("Sync conflict" + (c ? " at revision " + c.revision + " (base " + c.base_revision + ")" : "") + " • your local work is kept • to export a fork run: " + (syncInfo?.commands?.fork || "the sync --fork command on the desktop"));
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && local) pollSync() });
+setInterval(updateSaveBadge, 1000);
 // Studio billing (cloud build only). Server text is always inserted with textContent, never innerHTML.
 let studioPlan=null,plansBox=null,plansOpener=null,studioReady=null
 const STUDIO_FREE=['16 tracks, each with 16 pads and its own kit','Sampling, chop, vocals, video and Blueback','MIDI, WAV and video export • browser saves'],
@@ -2497,20 +2602,28 @@ function studioMoney(amount,currency,perMonth=false){
 }
 const studioDate=s=>s?new Intl.DateTimeFormat(undefined,{dateStyle:'medium'}).format(new Date(s*1000)):'',
  studioName={month:'Monthly',year:'Yearly',lifetime:'Lifetime'}
+// A Stripe customer (not a beta session). Beta sessions use plan:'beta' and never get Billing or a restore key.
+const studioPaid=d=>!!d?.customer&&d.plan!=='beta'&&!String(d.customer).startsWith('beta_'),
+ studioBetaOn=d=>d?.plan==='beta'&&!!d.active,
+ studioBetaOpen=d=>!!d?.beta&&(d.beta===true||d.beta.enabled===true)
 function studioApply(d,touch=false){
- studioPlan=d&&d.ready?d:null
+ // Billing UI exists when checkout is ready, when beta codes are open, or for a beta session (active or ended).
+ studioPlan=d&&(d.ready||studioBetaOpen(d)||d.plan==='beta')?d:null
  allow64=!!studioPlan&&d.tracks===64&&!d.past_due
  if(allow64&&limit===16){limit=64;if(touch)touchUpdate()}
  render()
  let b=$('studioBtn')
  if(studioPlan&&!b){b=studioEl('button',{id:'studioBtn',type:'button',onclick:()=>openPlans()});document.querySelector('header').append(b)}
- if(b){b.hidden=!studioPlan;b.textContent=studioPlan?.customer?'Billing':'Plans'}
+ if(b){b.hidden=!studioPlan;b.textContent=studioPaid(studioPlan)?'Billing':studioBetaOn(studioPlan)||!studioPlan?.ready?'Beta':'Plans'}
+ if(studioPlan?.plan==='beta')setBadge('beta',studioPlan.active?'Beta access until '+studioDate(studioPlan.expires):'Beta ended',studioPlan.active?'':'off',studioPlan.active?'Every Studio feature is unlocked until then':'Projects stay readable. Choose a plan or enter a new code for 64 tracks.')
+ else setBadge('beta',null)
 }
 async function studioPost(path,body){
  let r=await fetch(path,{method:'POST',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined}),d={}
  try{d=await r.json()}catch{}
  return [r,d]
 }
+function studioStripeURL(u){try{let x=new URL(u);return x.protocol==='https:'&&(x.hostname==='checkout.stripe.com'||x.hostname==='billing.stripe.com')}catch{return false}}
 async function checkout(choice){
  // checkout(true) opens the Stripe billing portal; checkout('month'|'year'|'lifetime') starts Stripe Checkout.
  const portal=choice===true,note=t=>{if($('studioNote'))$('studioNote').textContent=t;else say(t)}
@@ -2518,7 +2631,7 @@ async function checkout(choice){
  try{
   note(portal?'Opening Billing…':'Opening secure checkout…')
   let [r,d]=await studioPost(portal?'/api/portal':'/api/checkout',portal?null:{plan:choice||'month'})
-  if(r.ok&&typeof d.url==='string'&&/^https:\/\//.test(d.url)){location.href=d.url;return}
+  if(r.ok&&studioStripeURL(d.url)){location.href=d.url;return}
   if(r.status===409){note(d.portal?'You already have a Studio subscription. Open Billing to manage it.':'This browser already has Studio. Use Billing to manage it.');if(d.portal)studioBillingAction();await entitlement();return}
   if(r.status===400)throw Error('That plan is not available right now. Choose another option.')
   if(r.status===404)throw Error('No Studio purchase is linked to this browser. Use a restore key.')
@@ -2529,14 +2642,36 @@ async function checkout(choice){
 async function entitlement(){
  if(!document.querySelector('meta[name=eli-cloud]'))return
  cloudMode=true;allow64=false
- // Strip ?studio=welcome before any await so a reload never shows the welcome again.
- let u=new URL(location.href),welcome=u.searchParams.get('studio')==='welcome'
- if(welcome){u.searchParams.delete('studio');window.history.replaceState(window.history.state,'',u.pathname+u.search+u.hash)}
+ // Strip ?studio=welcome and ?beta=CODE before any await so a reload never repeats them and the code leaves the address bar.
+ let u=new URL(location.href),welcome=u.searchParams.get('studio')==='welcome',code=(u.searchParams.get('beta')||'').trim()
+ if(welcome||u.searchParams.has('beta')){u.searchParams.delete('studio');u.searchParams.delete('beta');window.history.replaceState(window.history.state,'',u.pathname+u.search+u.hash)}
  try{const res=await fetch('/api/plan',{cache:'no-store'});if(!res.ok)throw Error();studioApply(await res.json())}catch{studioApply(null)}
- if(studioPlan&&welcome)openPlans('welcome')
+ if(code)await betaCode(code,true)
+ else if(studioPlan&&welcome)openPlans('welcome')
+}
+async function betaCode(code,fromLink=false){
+ const note=t=>{if($('studioNote'))$('studioNote').textContent=t;else say(t)}
+ code=String(code||'').trim()
+ if(!code){note('Enter the beta code you were sent.');return}
+ try{
+  note('Checking your beta code…')
+  let [r,d]=await studioPost('/api/beta',{code})
+  if(r.ok&&d&&typeof d==='object'&&(d.ready||studioBetaOpen(d)||d.plan==='beta')){
+   studioApply(d,true)
+   if(plansBox?.open)studioView()
+   let t=studioBetaOn(d)?'Beta access until '+studioDate(d.expires)+' • every Studio feature unlocked':allow64?'Studio is already active in this browser':'That beta code has expired'
+   note(t);say(t);return
+  }
+  throw Error(r.status===403?'That beta code was not recognised or has expired. Check it and try again.':r.status===404?'Beta access is not open right now.':r.status===503?'Beta access is temporarily unavailable. Try again in a few minutes.':'The beta code could not be checked. Try again.')
+ }catch(e){
+  let t=e.message==='Failed to fetch'?'You appear to be offline. Try again when connected.':e.message
+  if(fromLink&&studioPlan){openPlans();$('studioNote').textContent=t}else note(t)
+  if(fromLink)say(t)
+ }
 }
 function openPlans(mode){
  if(!studioPlan){say('Checkout is not enabled yet');return}
+ if(mode==='welcome'&&!studioPaid(studioPlan))mode=''
  if(!plansBox){
   plansBox=studioEl('dialog',{id:'plans','aria-labelledby':'plansTitle'})
   plansBox.addEventListener('keydown',e=>{
@@ -2559,7 +2694,7 @@ function openPlans(mode){
 }
 function studioView(mode){
  const d=studioPlan,plans=(d.plans||[]).filter(p=>p&&['month','year','lifetime'].includes(p.id)&&Number.isFinite(p.amount)),by=Object.fromEntries(plans.map(p=>[p.id,p]))
- let head=studioEl('div',{class:'row'},studioEl('h2',{id:'plansTitle'},mode==='welcome'?'Welcome to ELI Studio':d.customer?'Your ELI Studio plan':'ELI Studio plans'),studioEl('button',{type:'button',class:'close','aria-label':'Close plans',onclick:()=>plansBox.close()},'✕'))
+ let head=studioEl('div',{class:'row'},studioEl('h2',{id:'plansTitle'},mode==='welcome'?'Welcome to ELI Studio':studioPaid(d)?'Your ELI Studio plan':d.plan==='beta'||!d.ready?'ELI Studio beta':'ELI Studio plans'),studioEl('button',{type:'button',class:'close','aria-label':'Close plans',onclick:()=>plansBox.close()},'✕'))
  let body=[head]
  if(mode==='welcome'){
   let key=studioEl('code',{id:'studioKey'},'Loading your restore key…')
@@ -2569,15 +2704,20 @@ function studioView(mode){
   studioShowKey(key)
   body.push(studioEl('div',{class:'row'},studioEl('button',{type:'button',class:'on',autofocus:true,onclick:()=>plansBox.close()},'Start making beats')))
  }else{
-  if(d.customer)body.push(studioAccount(d))
-  if(!(d.customer&&d.active)&&!d.past_due){
-   if(!d.customer)body.push(studioEl('div',{class:'compare'},
+  const paid=studioPaid(d),beta=d.plan==='beta'
+  if(paid)body.push(studioAccount(d))
+  if(beta)body.push(studioBeta(d))
+  if(!d.ready&&!allow64)body.push(studioEl('p',{},'Studio checkout is not enabled yet.'))
+  if(!d.ready&&studioBetaOpen(d)&&!allow64)body.push(studioBetaForm())
+  if(d.ready&&!(paid&&d.active)&&!studioBetaOn(d)&&!d.past_due){
+   if(!paid)body.push(studioEl('div',{class:'compare'},
     studioEl('section',{'aria-label':'Free plan'},studioEl('h3',{},'Free • 16 tracks'),studioEl('ul',{},STUDIO_FREE.map(x=>studioEl('li',{},x))),studioEl('p',{},'Free forever')),
     studioEl('section',{'aria-label':'Studio plan',class:'pick'},studioEl('h3',{},'Studio • 64 tracks'),studioEl('ul',{},['Everything in Free',...STUDIO_PLUS].map(x=>studioEl('li',{},x))))))
    if(plans.length)body.push(studioPicker(d,plans,by))
    else body.push(studioEl('p',{},'Studio checkout is not available right now.'))
    body.push(studioRestore())
   }
+  if(d.ready&&studioBetaOpen(d)&&!allow64)body.push(studioBetaForm())
  }
  body.push(studioEl('output',{id:'studioNote',role:'status','aria-live':'polite'}),studioFooter(d))
  plansBox.replaceChildren(...body)
@@ -2605,12 +2745,25 @@ function studioAccount(d){
   studioEl('div',{class:'row'},studioEl('button',{type:'button',onclick:()=>checkout('lifetime')},'Switch to Lifetime'))))
  box.append(...lines);return box
 }
+function studioBeta(d){
+ let on=studioBetaOn(d)
+ return studioEl('div',{class:'account'},
+  studioEl('h3',{},on?'Beta • every Studio feature':'Beta access ended'),
+  studioEl('p',{},on?'Beta access until '+studioDate(d.expires)+'. 64 tracks and every Studio feature are unlocked in this browser.':'Your beta access ended'+(d.expires?' on '+studioDate(d.expires):'')+'. Your projects stay readable and can be downloaded. 64 tracks need a plan or a new code.'),
+  studioEl('div',{class:'row'},studioEl('button',{type:'button',autofocus:on,onclick:()=>studioSignOut()},'Sign out')))
+}
+function studioBetaForm(){
+ let input=studioEl('input',{id:'betaCode',type:'text',autocomplete:'off',autocapitalize:'characters',spellcheck:'false',placeholder:'ELIB-…',maxlength:'200'})
+ return studioEl('form',{class:'restore beta',onsubmit:e=>{e.preventDefault();betaCode(input.value)}},
+  studioEl('label',{for:'betaCode'},'Have a beta code?'),
+  studioEl('div',{class:'row'},input,studioEl('button',{type:'submit'},'Use code')))
+}
 function studioBillingAction(){
  if(!$('studioNote')||$('studioAction'))return
  $('studioNote').after(studioEl('div',{class:'row',id:'studioAction'},studioEl('button',{type:'button',class:'on',onclick:()=>checkout(true)},'Billing')))
 }
 function studioFooter(d){
- let f=studioEl('footer',{class:'legal'},studioEl('p',{},'Secure payment by Stripe. Cancel anytime in Billing.'))
+ let f=studioEl('footer',{class:'legal'},d.ready?studioEl('p',{},'Secure payment by Stripe. Cancel anytime in Billing.'):null)
  let terms=typeof d.terms_url==='string'&&/^https:\/\/[^\s"<>]+$/.test(d.terms_url)?d.terms_url:'',mail=typeof d.support_email==='string'&&/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(d.support_email)?d.support_email:''
  if(terms||mail)f.append(studioEl('p',{},terms?studioEl('a',{href:terms,target:'_blank',rel:'noopener'},'Terms'):null,terms&&mail?' • ':null,mail?'Need help? ':null,mail?studioEl('a',{href:'mailto:'+mail},mail):null))
  return f
@@ -2728,5 +2881,5 @@ function disconnectBB(){clearInterval(linkTimer);$('statusBB').textContent='Loca
 async function linkBB(){disconnectBB();if(!local)return say('Start main.py to link a headend')
 async function poll(){try{let d=await api('blueback',{name:projectName});$('statusBB').textContent='HEADEND • '+d.state+'　PGM '+d.program+'　PVW '+d.preview+'\n'+d.sources.join('  /  ')}catch(e){disconnectBB();$('statusBB').textContent='Headend unavailable • local switching active';return false}return true}if(await poll())linkTimer=setInterval(poll,3000)}
 
-try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();studioReady=entitlement();
+try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();studioReady=entitlement();updateSaveBadge();if(local)pollSync();
 </script></html>
