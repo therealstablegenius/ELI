@@ -41,6 +41,11 @@ DEFAULT_GLOBAL_MAX_INFLIGHT = 3
 DEFAULT_TEAM_QUEUE_TIMEOUT = 15
 _DUMMY_HASH = generate_password_hash(secrets.token_hex(32))
 _WARNED_UNTRUSTED_XFF = False
+_ASSETS_DIR = Path(__file__).parent / "assets"
+_ASSET_ALLOWLIST = re.compile(
+    r"(panel[0-3]\.webp|fflate\.js|fflate-LICENSE\.txt|cloud\.js|plugins\.js"
+    r"|plugins/(catalog|free|studio)\.json|plugins/preview/[a-z0-9-]+\.bin)"
+)
 
 
 def _env_int(name, default, minimum=0):
@@ -251,7 +256,8 @@ def close(error):
 
 @app.after_request
 def headers(res):
-    res.headers["Cache-Control"] = "no-store"
+    if "no-store" not in res.headers.get("Cache-Control", ""):
+        res.headers["Cache-Control"] = "no-store"
     res.headers["X-Frame-Options"] = "DENY"
     res.headers["X-Content-Type-Options"] = "nosniff"
     res.headers["Content-Security-Policy"] = (
@@ -526,13 +532,29 @@ def invite(t):
     )
 
 
-@app.get("/studio/<t>/assets/<asset>")
+@app.get("/studio/<t>/assets/<path:asset>")
 def asset(t, asset):
     from flask import send_from_directory
 
     g.error_context = {"team": t}
-    team(t)
-    return send_from_directory(Path(__file__).parent / "assets", asset)
+    row = team(t)
+    if not _ASSET_ALLOWLIST.fullmatch(asset):
+        abort(404)
+    if asset == "plugins/studio.json" and row["plan"] != "Studio":
+        res = make_response(
+            jsonify({"error": "Studio plugins require a Studio plan", "upgrade": True}),
+            403,
+        )
+        res.headers["Cache-Control"] = "private, no-store"
+        return res
+    mime = {
+        ".js": "text/javascript",
+        ".json": "application/json",
+        ".bin": "application/octet-stream",
+        ".webp": "image/webp",
+        ".txt": "text/plain",
+    }.get(Path(asset).suffix)
+    return send_from_directory(_ASSETS_DIR, asset, mimetype=mime)
 
 
 @app.get("/studio/<t>/<name>")
