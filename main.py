@@ -78,16 +78,14 @@ class Station(BaseHTTPRequestHandler):
                 from blueback_link import status
 
                 return self.reply(store.encode(status()))
-            if action == "queue":
-                from eli_aws_sync import enqueue
-
-                result = detail = {"id": enqueue(name)}
             if action == "proxy":
                 return self.reply(
                     video.proxy(folder, payload["key"]).read_bytes(), 200, "video/mp4"
                 )
             if action == "queue":
-                pass
+                from eli_aws_sync import enqueue
+
+                result = detail = {"id": enqueue(name)}
             elif action == "movie":
                 result = detail = {
                     "path": str(
@@ -95,9 +93,13 @@ class Station(BaseHTTPRequestHandler):
                     )
                 }
             elif action == "suggest":
+                # This dedicated request thread never holds the local save lock.
                 result = detail = suggest()
             elif action == "accept":
-                result = detail = proposal(payload["proposal"])
+                values = payload["proposal"]
+                if isinstance(values, dict) and type(values.get("fallback")) is bool:
+                    values.pop("fallback")  # older clients echo the response
+                result = detail = proposal(values)
             else:
                 with lock:
                     if action == "save":
