@@ -11,15 +11,25 @@ from flask import (
     render_template_string,
     make_response,
 )
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash, check_password_hash
 from core.disk_store import save, load
 from eli_saas_core import transition, revision
 
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 80 * 1024**2
+if os.getenv("ELI_TRUST_PROXY") == "1":
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
 root = Path(os.getenv("ELI_TEAM_HOME", str(Path.home() / "ELITeams")))
 root.mkdir(parents=True, exist_ok=True)
 origin = os.getenv("ELI_TEAM_ORIGIN", "http://127.0.0.1:8754")
+
+ATTEMPT_WINDOW_LOGIN = 900
+ATTEMPT_LIMIT_LOGIN = 10
+ATTEMPT_WINDOW_IP = 60
+ATTEMPT_LIMIT_IP = 50
+ATTEMPT_WINDOW_GLOBAL = 60
+ATTEMPT_LIMIT_GLOBAL = 1000
 
 
 def conn():
@@ -28,15 +38,33 @@ def conn():
     return db
 
 
-with conn() as db:
+def _init_db(db):
     db.executescript("""
  CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, login TEXT UNIQUE, password TEXT);
  CREATE TABLE IF NOT EXISTS teams(id TEXT PRIMARY KEY,title TEXT,owner TEXT,customer TEXT UNIQUE,plan TEXT DEFAULT 'Community');
  CREATE TABLE IF NOT EXISTS members(team TEXT,user TEXT,PRIMARY KEY(team,user));
  CREATE TABLE IF NOT EXISTS devices(token TEXT PRIMARY KEY,user TEXT,label TEXT,expires INTEGER);
  CREATE TABLE IF NOT EXISTS invites(token TEXT PRIMARY KEY,team TEXT,expires INTEGER);
- CREATE TABLE IF NOT EXISTS attempts(at INTEGER);
+ CREATE TABLE IF NOT EXISTS attempts(key TEXT, at INTEGER);
  """)
+    cols = {r[1] for r in db.execute("PRAGMA table_info(attempts)").fetchall()}
+    if "key" not in cols:
+        db.executescript("""
+ DROP TABLE attempts;
+ CREATE TABLE attempts(key TEXT, at INTEGER);
+ """)
+    db.executescript("""
+ CREATE INDEX IF NOT EXISTS idx_attempts_key_at ON attempts(key, at);
+ CREATE INDEX IF NOT EXISTS idx_attempts_at ON attempts(at);
+ """)
+
+
+_startup_db = conn()
+try:
+    with _startup_db:
+        _init_db(_startup_db)
+finally:
+    _startup_db.close()
 
 
 def digest(s):
@@ -80,60 +108,119 @@ def headers(res):
     return res
 
 
+def _record_failed_attempt(login_key, ip_key, now):
+    with g.db:
+        g.db.executemany(
+            "insert into attempts(key, at) values(?, ?)",
+            [(login_key, now), (ip_key, now)],
+        )
+
+
 @app.post("/login")
 def login():
     f = request.form
-    name = f["login"].lower()
-    pw = f["password"]
+    name = f.get("login", "").lower()
+    pw = f.get("password", "")
     if not re.fullmatch("[a-z0-9_-]{3,40}", name) or not 12 <= len(pw) <= 200:
         abort(400)
+    now = time.time()
+    ip = request.remote_addr or "unknown"
+    login_key = "login:" + name
+    ip_key = "ip:" + ip
     with g.db:
-        g.db.execute("delete from attempts where at<?", (time.time() - 60,))
-        if g.db.execute("select count(*) from attempts").fetchone()[0] >= 50:
-            abort(429)
-        g.db.execute("insert into attempts values(?)", (time.time(),))
-    with g.db:
-        g.db.execute("begin immediate")
-        row = g.db.execute("select * from accounts where login=?", (name,)).fetchone()
-        if row:
-            if not check_password_hash(row["password"], pw):
-                abort(403)
-            user = row["id"]
-        else:
-            key = f.get("invite", "")
-            secret = os.getenv("ELI_REGISTRATION", "")
-            inv = g.db.execute(
-                "select team from invites where token=? and expires>?",
-                (digest(key), time.time()),
-            ).fetchone()
-            if not inv and not (
-                secret and secrets.compare_digest(secret.encode(), key.encode())
-            ):
-                abort(403)
-            user = uid()
-            team = inv[0] if inv else uid()
-            g.db.execute(
-                "insert into accounts values(?,?,?)",
-                (user, name, generate_password_hash(pw)),
-            )
-            if inv:
-                g.db.execute("delete from invites where token=?", (digest(key),))
-            else:
-                g.db.execute(
-                    "insert into teams(id,title,owner) values(?,?,?)",
-                    (team, name + " Studio", user),
-                )
-            g.db.execute("insert into members values(?,?)", (team, user))
-        token = secrets.token_urlsafe(32)
+        g.db.execute("delete from attempts where at<?", (now - ATTEMPT_WINDOW_LOGIN,))
+    if (
         g.db.execute(
-            "insert into devices values(?,?,?,?)",
-            (
-                digest(token),
-                user,
-                f.get("label", "Browser")[:48],
-                int(time.time() + 604800),
-            ),
+            "select count(*) from attempts where key=? and at>=?",
+            (login_key, now - ATTEMPT_WINDOW_LOGIN),
+        ).fetchone()[0]
+        >= ATTEMPT_LIMIT_LOGIN
+        or g.db.execute(
+            "select count(*) from attempts where key=? and at>=?",
+            (ip_key, now - ATTEMPT_WINDOW_IP),
+        ).fetchone()[0]
+        >= ATTEMPT_LIMIT_IP
+        or g.db.execute(
+            "select count(*) from attempts where key like 'ip:%' and at>=?",
+            (now - ATTEMPT_WINDOW_GLOBAL,),
+        ).fetchone()[0]
+        >= ATTEMPT_LIMIT_GLOBAL
+    ):
+        abort(429)
+    row = g.db.execute("select * from accounts where login=?", (name,)).fetchone()
+    if row:
+        if not check_password_hash(row["password"], pw):
+            _record_failed_attempt(login_key, ip_key, now)
+            abort(403)
+        user = row["id"]
+        token = secrets.token_urlsafe(32)
+        with g.db:
+            g.db.execute("delete from attempts where key=?", (login_key,))
+            g.db.execute(
+                "insert into devices values(?,?,?,?)",
+                (
+                    digest(token),
+                    user,
+                    f.get("label", "Browser")[:48],
+                    int(now + 604800),
+                ),
+            )
+    else:
+        key = f.get("invite", "")
+        secret = os.getenv("ELI_REGISTRATION", "")
+        key_digest = digest(key)
+        secret_ok = bool(
+            secret and secrets.compare_digest(secret.encode(), key.encode())
         )
+        inv = g.db.execute(
+            "select team from invites where token=? and expires>?",
+            (key_digest, now),
+        ).fetchone()
+        if not inv and not secret_ok:
+            _record_failed_attempt(login_key, ip_key, now)
+            abort(403)
+        pw_hash = generate_password_hash(pw)
+        token = secrets.token_urlsafe(32)
+        try:
+            with g.db:
+                g.db.execute("begin immediate")
+                if g.db.execute(
+                    "select 1 from accounts where login=?", (name,)
+                ).fetchone():
+                    raise sqlite3.IntegrityError("duplicate login")
+                inv = g.db.execute(
+                    "select team from invites where token=? and expires>?",
+                    (key_digest, now),
+                ).fetchone()
+                if not inv and not secret_ok:
+                    raise PermissionError("invite unavailable")
+                user = uid()
+                team_id = inv[0] if inv else uid()
+                g.db.execute(
+                    "insert into accounts values(?,?,?)",
+                    (user, name, pw_hash),
+                )
+                if inv:
+                    g.db.execute("delete from invites where token=?", (key_digest,))
+                else:
+                    g.db.execute(
+                        "insert into teams(id,title,owner) values(?,?,?)",
+                        (team_id, name + " Studio", user),
+                    )
+                g.db.execute("insert into members values(?,?)", (team_id, user))
+                g.db.execute("delete from attempts where key=?", (login_key,))
+                g.db.execute(
+                    "insert into devices values(?,?,?,?)",
+                    (
+                        digest(token),
+                        user,
+                        f.get("label", "Browser")[:48],
+                        int(now + 604800),
+                    ),
+                )
+        except (sqlite3.IntegrityError, PermissionError):
+            _record_failed_attempt(login_key, ip_key, now)
+            abort(403)
     res = redirect("/")
     res.set_cookie(
         "eli",
@@ -284,13 +371,29 @@ def billing(t):
             ).url,
             303,
         )
+    price_id = os.environ["ELI_STRIPE_PRICE"]
+    subs = stripe.Subscription.list(
+        customer=customer, status="all", price=price_id
+    )
+    if any(
+        s.status not in ("canceled", "incomplete_expired")
+        for s in subs.auto_paging_iter()
+    ):
+        return redirect(
+            stripe.billing_portal.Session.create(
+                customer=customer, return_url=origin + "/"
+            ).url,
+            303,
+        )
     return redirect(
         stripe.checkout.Session.create(
             mode="subscription",
             customer=customer,
-            line_items=[{"price": os.environ["ELI_STRIPE_PRICE"], "quantity": 1}],
+            client_reference_id=t,
+            line_items=[{"price": price_id, "quantity": 1}],
             success_url=origin + "/",
             cancel_url=origin + "/",
+            idempotency_key="eli-checkout-" + t + "-" + str(int(time.time() // 600)),
         ).url,
         303,
     )
