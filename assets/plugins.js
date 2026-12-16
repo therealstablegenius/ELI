@@ -10,7 +10,7 @@
  *
  * Host API passed to mount(container, host). All functions are synchronous unless noted.
  *   host.ctx()                  -> AudioContext (creates/resumes the app context)
- *   host.cloud()                -> boolean, true on the hosted edition (eli-cloud meta)
+ *   host.cloud()                -> boolean, true on the Cloudflare edition (eli-cloud meta); badges also show when !entitled()
  *   host.entitled()             -> boolean, Studio unlocked (always true on the desktop edition)
  *   host.openPlans()            -> opens the Plans dialog
  *   host.say(text)              -> status line (plain text)
@@ -734,15 +734,19 @@
   }
   function gate(id) {
     if (!locked(id)) return true
+    if (!state.cloud) { state.host.say(meta(id).name + ' needs a Studio plan • preview is free'); return false } // e.g. hosted team server: no checkout here
     state.host.say(meta(id).name + ' is part of Studio • preview is free')
     state.host.openPlans()
     return false
   }
+  // Free/Studio badges and the tier filter: always in the cloud, and on any other host whose account is not entitled
+  // (hosted Community teams). The desktop app is unlocked and shows neither.
+  function tiers() { return !!state.cloud || !state.host.entitled() }
   function rootNote() { const m = meta(state.sel), o = state.oct ?? OCT[m.category] ?? 3; return 12 * (o + 1) + state.root }
   const padLabel = (i) => 'pad ' + (i + 1)
 
   function draw() {
-    const S = state, root = S.root_el, cloud = S.cloud
+    const S = state, root = S.root_el, cloud = tiers()
     const cats = [...new Set(S.list.map((p) => p.category))]
     const q = el('input', { type: 'search', placeholder: 'Search plugins', 'aria-label': 'Search plugins', value: S.filters.q })
     const mk = (label, key, opts) => { const s = el('select', { 'aria-label': label }); for (const [v, t] of opts) s.append(el('option', { value: v, text: t })); s.value = S.filters[key]; s.onchange = () => { S.filters[key] = s.value; grid() }; return s }
@@ -769,7 +773,7 @@
     grid(); drawRack()
   }
   function badge(p) {
-    if (!state.cloud) return null
+    if (!tiers()) return null
     const lock = p.tier === 'studio' && !state.host.entitled()
     return el('i', { class: (p.tier === 'studio' ? 'studio' : '') + (lock ? ' locked' : ''), text: p.tier === 'studio' ? 'STUDIO' : 'FREE' })
   }

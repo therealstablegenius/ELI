@@ -241,6 +241,15 @@ def local_part(pw):
         got = t.evaluate('pads.map(p=>[p.name,pool[p.id].length])')
         assert [g[0] for g in got] == [w[0] for w in want], (got, want)
         assert all(abs(g[1] - w[1]) <= 2 or g[1] > 0 for g, w in zip(got, want))
+        # non-cloud host whose account is not entitled (hosted Community team: allow64=false): badges, no Plans dialog
+        h = b.new_page(viewport={'width': 1024, 'height': 600}); watch(h, 'hosted-community'); plugin_assets(h)
+        asked = []; h.on('request', lambda r: 'studio.json' in r.url and asked.append(r.url))
+        h.goto('http://127.0.0.1:8753/'); h.wait_for_timeout(300); h.evaluate('allow64=false'); open_plugins(h)
+        assert h.locator('.ep-card i.locked').count() == 90 and h.locator('.ep-card i:not(.studio)').count() == 10
+        card(h, 'Grit 808'); button(h, 'Load to pads'); h.wait_for_timeout(300)
+        assert 'needs a Studio plan' in h.inner_text('#msg') and not h.evaluate('!!(plansBox && plansBox.open)')
+        assert not h.evaluate("pads.some(p=>p.name.startsWith('Grit'))") and not asked
+        h.close()
         # phone layout
         p = b.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); watch(p, 'phone'); plugin_assets(p)
         p.goto('http://127.0.0.1:8753/'); p.wait_for_timeout(300); open_plugins(p)
