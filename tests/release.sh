@@ -18,4 +18,6 @@ kill "$pid"; wait "$pid" 2>/dev/null || true; trap - EXIT
 echo "== Team server smoke"
 PYTHONPATH=. "$PY" tests/team_smoke.py
 for t in tests/billing_ui.py tests/plugins_ui.py tests/cloud_ui.py tests/sound_quality.py; do [ -e "$t" ] && { echo "== $t"; PYTHONPATH=. "$PY" "$t"; }; done
+echo "== tests/audio_session.py"
+PYTHONPATH=. "$PY" tests/audio_session.py ELI.html
 echo "RELEASE GATE PASSED"

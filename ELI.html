@@ -1012,7 +1012,44 @@ let ctx,
   design = [90, 400, 35, 10, 0],
   undo,
   kit = 0;
+// iPhone and iPad: the Ring/Silent switch mutes Web Audio unless the page declares
+// media playback, and a microphone needs "play-and-record" while it is open.
+// navigator.audioSession exists only in Safari; everywhere else this does nothing.
+let micsOpen = 0;
+function audioSession(type) {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type;
+  } catch {}
+}
+if (navigator.audioSession && navigator.mediaDevices?.getUserMedia) {
+  const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (c) => {
+    if (!c?.audio) return open(c);
+    audioSession("play-and-record");
+    let stream;
+    try {
+      stream = await open(c);
+    } catch (e) {
+      if (!micsOpen) audioSession("playback");
+      throw e;
+    }
+    let live = stream.getAudioTracks().length;
+    if (live) micsOpen++;
+    for (const t of stream.getAudioTracks()) {
+      const stop = t.stop.bind(t);
+      let done = false;
+      t.stop = () => {
+        stop();
+        if (done) return;
+        done = true;
+        if (!--live && !--micsOpen) audioSession("playback");
+      };
+    }
+    return stream;
+  };
+}
 function audio() {
+  audioSession(micsOpen ? "play-and-record" : "playback");
   if (!ctx)
     ctx = new (window.AudioContext || window.webkitAudioContext)({
       latencyHint: "interactive",
