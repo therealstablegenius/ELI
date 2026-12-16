@@ -3,7 +3,7 @@
 
 The hosted edition opens on the Kansas City cover. Choose **Open studio** to play the 16 pads. Adjust **Hit** for touch velocity or **Master** for output level. Use **Kits** to load your own audio, **Chop** for automatic or live slicing, **MIDI** to connect a controller, and **Hardware** to inspect available devices.
 
-There is no user-account screen: projects save on the device, in this browser, or as a portable copy from Project. The free edition has 16 tracks. Studio is $7.99/month or $59/year (Founder lifetime $149 once, limited opening offer) and adds 64-track access, per-track mixer controls, and the Studio sound pack and plugins. Checkout requires a configured Stripe account, prices and signed webhook. The production deploy configuration preserves the existing private R2 binding.
+There is no user-account screen: projects save on the device, in this browser, or as a portable copy from Project. The free edition has 16 tracks. Studio is $19.99/month or $199/year (Founder lifetime $499 once, limited opening offer) and adds 64-track access, per-track mixer controls, and the Studio sound pack and plugins. Checkout requires a configured Stripe account, prices and signed webhook. The production deploy configuration preserves the existing private R2 binding.
 
 
 [Team server and billing setup](TEAMS.md) • Browser edition supports device-local saves and WebM export. Use the desktop server for FFmpeg MP4 rendering.
