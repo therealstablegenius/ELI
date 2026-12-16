@@ -16,7 +16,10 @@ export async function handleProjects(req, env, url, account, {json}) {
   const fail = (status, error) => reply({error}, status)
   const bucket = env.PROJECTS
   if (!bucket) return fail(501, 'Cloud projects are not enabled')
-  if (!/^cus_[A-Za-z0-9]{1,128}$/.test(account?.customer)) return fail(401, 'Sign in to Studio')
+  // The Worker resolves both identities. A beta pass and a Stripe subscription
+  // never share a namespace, even when their customer suffixes match.
+  const beta = /^beta_[0-9A-F]{10}$/.test(account?.customer)
+  if (!beta && !/^cus_[A-Za-z0-9]{1,128}$/.test(account?.customer)) return fail(401, 'Sign in to Studio')
   const route = /^\/api\/projects(?:\/([a-zA-Z0-9_-]{1,64})(\/revisions)?)?$/.exec(url.pathname)
   if (!route) return fail(404, 'Unknown project route')
   const [, id, history] = route
@@ -26,7 +29,8 @@ export async function handleProjects(req, env, url, account, {json}) {
   if (op) context.op_id = op
   const read = req.method === 'GET', save = req.method === 'PUT'
   if (!read && (!id || history || (!save && req.method !== 'DELETE'))) return fail(405, 'Method not allowed')
-  if (save && !account.active) return fail(403, 'Studio is required to save to the cloud')
+  if (save && (!account.active || (beta && !(account.expires > Date.now()/1000))))
+    return fail(403, 'Studio is required to save to the cloud')
   const root = 'u/' + account.customer + '/p/'
   const index = root + 'heads.json'
   const keep = setting(env.ELI_CLOUD_KEEP, 10, 25)
