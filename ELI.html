@@ -1837,6 +1837,33 @@ function render() {
   if (page === 5) {listPorts();$("log").textContent=midiLog.join("\n")};if(page===12)refreshHardware()
 }
 
+
+// ---- Keep your place: autosave + restore across screen off / reload ----
+let placeTimer=0;
+function savePlace(){
+ try{localStorage.eliPlace=JSON.stringify({page,projectName,pattern,bank,selected,bar,demoActive,dirty,
+  scroll:document.querySelector("article")?.scrollTop||0,at:Date.now()})}catch{}
+ if(local||demoActive&&!dirty)return;
+ clearTimeout(placeTimer);
+ placeTimer=setTimeout(()=>{try{libraryIO("autosave",{...snapshot(),projectName,demoActive})}catch{}},600);
+}
+async function restorePlace(){
+ let place=null;try{place=JSON.parse(localStorage.eliPlace||"null")}catch{}
+ if(!place)return;
+ try{
+  const data=local?null:await libraryIO("autosave");
+  if(data&&!place.demoActive){await openProject(data);projectName=data.projectName||place.projectName||projectName;demoActive=false;dirty=!!place.dirty}
+  if(Number.isInteger(place.page)&&place.page>=0&&place.page<=15)page=place.page;
+  if(Number.isInteger(place.selected))selected=Math.max(0,Math.min(15,place.selected));
+  render();
+  const a=document.querySelector("article");if(a&&place.scroll)a.scrollTop=place.scroll;
+  say("Back where you left off • "+projectName);
+ }catch(e){/* first visit or stale autosave: demo stands */}
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")savePlace()});
+addEventListener("pagehide",savePlace);
+setInterval(()=>{if(dirty)savePlace()},4000);
+
 // ---- User manual + AWS pages, wake lock ----
 let wakeLock=null,wakeWanted=localStorage.eliWake!=="0";
 async function keepScreen(){
@@ -1946,6 +1973,9 @@ function switchTo(i) {
   }
   page = i;
   render();
+  savePlace();
+  document.querySelector("#tabs .on")?.scrollIntoView({block:"nearest",inline:"center"});
+  if(i===14||i===15)document.querySelector("article")?.scrollIntoView({behavior:"smooth",block:"start"});
   if (i === 7) pollSync();
 }
 function toggleStep(i) {
@@ -4540,5 +4570,5 @@ function disconnectBB(){clearInterval(linkTimer);$('statusBB').textContent='Loca
 async function linkBB(){disconnectBB();if(!local)return say('Start main.py to link a headend')
 async function poll(){try{let d=await api('blueback',{name:projectName});$('statusBB').textContent='HEADEND • '+d.state+'　PGM '+d.program+'　PVW '+d.preview+'\n'+d.sources.join('  /  ')}catch(e){disconnectBB();$('statusBB').textContent='Headend unavailable • local switching active';return false}return true}if(await poll())linkTimer=setInterval(poll,3000)}
 
-try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();studioReady=entitlement();updateSaveBadge();if(local)pollSync();
+try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();restorePlace();studioReady=entitlement();updateSaveBadge();if(local)pollSync();
 </script></html>
