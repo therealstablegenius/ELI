@@ -41,7 +41,7 @@ footer,footer output{color:#282931;font:bold 12px Arial;line-height:1.5}
 body{background:#111518 var(--skin) center/cover fixed;color:#f8f4e7}
 main{background:linear-gradient(100deg,#090e12a8,#0a1624a8),var(--skin) center/cover;border:1px solid #827762;box-shadow:0 15px 36px #0008;color:#eee;max-width:1390px;margin:3vh auto;padding:18px}
 header,header em,#banks,.rail,.rail output,footer,footer output{color:#f5d29d}header{border-color:#aa7b45}header strong{color:white}
-nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4px}nav button{min-width:0;font-size:11px;padding:2px;letter-spacing:0}
+nav{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));padding-bottom:4px}nav button{min-width:0;font-size:11px;padding:2px;letter-spacing:0}
 #pads{background:#090e12bb;border:1px solid #625c50;padding:10px 10px 14px}
 #pads button{background:linear-gradient(150deg,#485057,#272c32);box-shadow:inset 0 2px 3px #ffffff2e,0 5px 0 #090b0d;border-color:#636a70}
 #pads .sel{outline:2px solid #ffb95b}#pads .hit{background:#bd5c26}
@@ -75,7 +75,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input
 @media(max-width:560px){#plans{padding:10px}#plans .compare{grid-template-columns:1fr}#plans h2{font-size:18px}}
 </style>
 <main><header><strong>ELI <em>V53</em><small>PRODUCTION STUDIO</small></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
-<nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=blue>
+<nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=plugrack hidden></div><div id=blue>
 <h3>BLUEBACK　/　VISION MIXER</h3>
 <div id=monitors><div class=feeds><span id=pvlabel>PVW • LOCAL</span><video playsinline muted id=pv></video></div><div class=feeds><span id=pglabel>PGM • LOCAL</span><video playsinline muted id=pg></video></div></div>
 <div class=row><button onclick="cam()">Camera</button><button onclick="cue()">Cue file</button><button onclick="cutLocal()" class=red>Cut</button><button onclick="endFeed()">Clear</button></div>
@@ -967,7 +967,8 @@ const btn = (name, cmd, cls = "") =>
 function render() {
   if(!local){$("blue").querySelector("a").parentElement.hidden=true;$("blue").querySelector("a").parentElement.style.display="none";for(let e of $("blue").querySelectorAll("button"))if(["Link headend","Unlink"].includes(e.textContent))e.hidden=true}
   $("blue").classList.toggle("active",page===10)
-  $("panel").hidden=page===10
+  $("panel").hidden=page===10||page===13
+  $("plugrack").hidden=page!==13;if(page===13)plugins()
   $("tempo").textContent=bpm+" BPM"
   document.querySelectorAll("#banks button").forEach((e,i)=>e.classList.toggle("on",i===bank))
 
@@ -986,7 +987,7 @@ function render() {
     "Vocals",
     "Video",
     "Blueback",
-    "Tracks","Hardware",
+    "Tracks","Hardware","Plugins",
   ]
     .map((s, i) => btn(s, "switchTo(" + i + ")", page === i ? "on" : ""))
     .join("");
@@ -1994,7 +1995,7 @@ async function boot() {
     await ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
     engine = new AudioWorkletNode(ctx, "pulse53", { outputChannelCount: [2] });
-    engine.connect(ctx.destination);
+    engine.connect(plugMaster||ctx.destination);
     engine.port.onmessage = ({ data: e }) => {
       if(e.stats){voiceCount=e.count;peak=e.peak;return}if(!running)return;if(e.i>=0){midiSend(e.i>>4,e.i%16,e.v);return}
       if (e.i === -2) {
@@ -2255,7 +2256,7 @@ async function renderAudio(seconds) {
     let node = new AudioWorkletNode(c, "pulse53", { outputChannelCount: [2] }),
       g = c.createGain();
     g.gain.value = beatGain / 100;
-    node.connect(g).connect(c.destination);
+    node.connect(g).connect(window.ELIPlugins?.printTarget?.(c)||c.destination);
     syncEngine(node, []);
     node.port.postMessage({ start: true });
   } else {
@@ -2811,6 +2812,20 @@ function openPlans(mode){
  if(!plansBox.open)plansBox.showModal()
  ;(plansBox.querySelector('[autofocus]')||plansBox.querySelector('button'))?.focus()
 }
+// Plugins tab (index 13): assets/plugins.js is loaded on first open and mounted once into #plugrack.
+let plugMaster=null,plugMounted=null
+function plugInsert(node){if(engine){try{engine.disconnect(plugMaster||ctx.destination)}catch{}engine.connect(node||ctx.destination)}plugMaster=node||null}
+const plugHost={...eliHost,
+  ctx:()=>(init(),ctx),bpm:()=>bpm,track:()=>bank,selectedPad:()=>selected,
+  getPadBuffer:i=>pads[i]?pool[pads[i].id]||null:null,
+  padInfo:i=>({name:pads[i]?.name||"",start:pads[i]?.start??0,end:pads[i]?.end??1}),
+  checkpoint:()=>backup(),
+  setPad(i,b,name,group){assign(i,pool.push(b)-1,name);if(group!=null)pads[i].group=group},
+  updatePad(i,b,name,start=0,end=1){let p=pads[i];p.id=pool.push(b)-1;p.name=name;p.start=start;p.end=end},
+  commit(){source=pads[selected].id;cuts=[];dirty=true;syncEngine();drawPads()},
+  insertMaster:plugInsert,
+  async fetchPack(){let r=await fetch(eliHost.cloud()?"/api/pack":eliAsset("plugins/studio.json"),{credentials:"same-origin",cache:"no-store"});if(!r.ok){let e=Error(r.status===403?"Studio plugins need an active Studio plan":"Could not load Studio plugins");e.status=r.status;throw e}return r.json()}}
+function plugins(){if(plugMounted)return;plugMounted=loadAsset("plugins.js").then(()=>window.ELIPlugins.mount($("plugrack"),plugHost)).catch(e=>{plugMounted=null;eliHost.say(e.message||"Plugins failed to load")})}
 function studioView(mode){
  const d=studioPlan,plans=(d.plans||[]).filter(p=>p&&['month','year','lifetime'].includes(p.id)&&Number.isFinite(p.amount)),by=Object.fromEntries(plans.map(p=>[p.id,p]))
  let head=studioEl('div',{class:'row'},studioEl('h2',{id:'plansTitle'},mode==='welcome'?'Welcome to ELI Studio':studioPaid(d)?'Your ELI Studio plan':d.plan==='beta'||!d.ready?'ELI Studio beta':'ELI Studio plans'),studioEl('button',{type:'button',class:'close','aria-label':'Close plans',onclick:()=>plansBox.close()},'✕'))
