@@ -1012,14 +1012,48 @@ let ctx,
   design = [90, 400, 35, 10, 0],
   undo,
   kit = 0;
+// iPhone/iPad Safari: Web Audio starts suspended, can be "interrupted" by
+// calls/Siri, and is muted by the silent switch unless the audio session is
+// playback. Unlock inside the tap itself, then keep resuming on return.
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let audioUnlocked = false;
 function audio() {
-  if (!ctx)
+  if (!ctx) {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
     ctx = new (window.AudioContext || window.webkitAudioContext)({
       latencyHint: "interactive",
     });
-  if (ctx.state != "running") ctx.resume();
+    ctx.onstatechange = () => {
+      if (ctx.state === "running") audioUnlocked = true;
+      else if (!document.hidden && audioUnlocked) ctx.resume().catch(() => {});
+    };
+  }
+  if (ctx.state != "running") ctx.resume().catch(() => {});
   return ctx;
 }
+function unlockAudio() {
+  const c = audio();
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+  // A one-sample silent buffer started in the gesture is what actually
+  // unlocks output on older iOS Safari; resume() alone can stay silent.
+  try {
+    const src = c.createBufferSource();
+    src.buffer = c.createBuffer(1, 1, c.sampleRate);
+    src.connect(c.destination);
+    src.start(0);
+  } catch {}
+  if (c.state != "running") c.resume().catch(() => {});
+  return c;
+}
+for (const eventName of ["pointerdown", "touchend", "click", "keydown"])
+  document.addEventListener(eventName, () => { if (!audioUnlocked || ctx?.state != "running") unlockAudio(); }, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && ctx && ctx.state != "running") ctx.resume().catch(() => {});
+});
+window.addEventListener("pageshow", () => {
+  if (ctx && ctx.state != "running") ctx.resume().catch(() => {});
+});
 function synth(f, d, b, n, w) {
   let buf = audio().createBuffer(1, Math.round(d * 44.1), 44100),
     a = buf.getChannelData(0),
@@ -1264,7 +1298,8 @@ function schedule() {
 }
 async function start(resume = false) {
   init();
-  const requestRun=runId;if (!engine && ctx.audioWorklet) await new Promise((r) => setTimeout(r, 60)); if(requestRun!==runId)return;
+  unlockAudio();
+  const requestRun=runId;if (!engine && !isIOS && ctx.audioWorklet) await new Promise((r) => setTimeout(r, 60)); if(requestRun!==runId)return;
   if (running) return;
   running = true;
   history = [];
@@ -1578,7 +1613,6 @@ function render() {
       row(
         btn("Portable copy", "disk('portable')"),
         btn("Open file", "file('project')"),
-        ...(document.querySelector('meta[name=eli-cloud]') ? [btn("Cloud","window.eliLibrary ? window.eliLibrary() : openCloud()")] : []),
       ) +
       (local
         ? row(
@@ -2739,13 +2773,26 @@ function processorURL() {
     : URL.createObjectURL(new Blob([code], {type:"text/javascript"}));
 }
 async function boot() {
-  if (loading || engine || !ctx.audioWorklet) return;
+  // On iPhone/iPad the blob-URL AudioWorklet can load yet never render,
+  // which routed every pad into silence. The Web Audio path below is the
+  // same sounds and sequencer with compatibility timing, so use it there.
+  if (loading || engine || isIOS || !ctx.audioWorklet) return;
   loading = true;
   try {
     let url = processorURL();
-    await ctx.audioWorklet.addModule(url);
+    await Promise.race([
+      ctx.audioWorklet.addModule(url),
+      new Promise((_, reject) => setTimeout(() => reject(Error("AudioWorklet load timed out")), 3000)),
+    ]);
     URL.revokeObjectURL(url);
     engine = new AudioWorkletNode(ctx, "pulse53", { outputChannelCount: [2] });
+    engine.onprocessorerror = () => {
+      try { engine.disconnect(); } catch {}
+      engine = undefined;
+      loading = false;
+      say("Audio engine switched to compatibility timing");
+      if (running) { stop(); start(true); }
+    };
     engine.reportStart = true;
     engine.connect(plugMaster||ctx.destination);
     engine.port.onmessage = ({ data: e }) => {
@@ -2765,6 +2812,8 @@ async function boot() {
     };
     syncEngine();
   } catch (e) {
+    engine = undefined;
+    loading = false;
     say("AudioWorklet unavailable • compatibility timing");
     console.warn(e);
   }

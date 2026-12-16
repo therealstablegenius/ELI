@@ -79,48 +79,41 @@ def check(url, browser):
     assert a.evaluate('bpm')==95
     if os.environ.get('ELI_SHOTS'):
         a.screenshot(path='/tmp/eli-studio.png')
-    a.locator('#cloudBtn').click()
-    a.get_by_text('Create free library',exact=True).click()
-    expect(a.locator('#newKey')).to_be_visible()
-    key = a.locator('#newKey').input_value()
-    assert key.startswith('ELI-L1-') and key not in a.url
-    assert not a.evaluate('document.cookie.includes("eli-library")')
-    a.get_by_text('Open my projects',exact=True).click()
-    expect(a.locator('.eliCloud')).to_contain_text('No projects in the cloud yet.')
-    a.get_by_text('Save to cloud',exact=True).click()
-    expect(a.locator('.eliCloud output')).to_contain_text('Saved to cloud · Revision 1',timeout=15000)
-    expect(a.locator('.cloudProject')).to_have_count(1)
-    path = a.evaluate("async()=>'/api/library/'+(await (await fetch('/api/library')).json()).library+'/projects'")
+    # No user-account UI anywhere: no Projects/Sign in/Cloud entry points,
+    # and no account wording on the cover or in the studio.
+    for page in (a,):
+        assert page.locator('#signLink, #projectLink, #cloudBtn').count() == 0
+        body = page.locator('body').inner_text()
+        for banned in ('Sign in', 'My projects', 'Create free library'):
+            assert banned not in body, banned
+    # iPhone Safari path: worklet is skipped, pads fire through Web Audio.
+    iphone = browser.new_page(
+        viewport={'width':390,'height':844}, has_touch=True, is_mobile=True,
+        user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+                   'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 '
+                   'Mobile/15E148 Safari/604.1')
+    iphone.on('pageerror', lambda e: errors.append(str(e)))
+    iphone.goto(url)
+    expect(iphone.locator('#sleeve')).to_be_visible()
+    assert iphone.locator('#signLink, #projectLink, #cloudBtn').count() == 0
+    iphone.locator('#enterStudio').tap()
+    expect(iphone.locator('#pads button')).to_have_count(16)
+    iphone.locator('#p0').tap()
+    iphone.wait_for_function('ctx && ctx.state === "running"', timeout=5000)
+    assert iphone.evaluate('isIOS === true && !engine && voices.size >= 0')
+    iphone.locator('#play').tap()
+    iphone.wait_for_function('running === true', timeout=5000)
+    iphone.wait_for_timeout(700)
+    assert iphone.evaluate('pos > 0 || voices.size > 0')
+    iphone.locator('#play').tap()
     b = create(390, 844)
     if os.environ.get('ELI_SHOTS'):
         b.screenshot(path='/tmp/eli-phone.png',full_page=True)
-    assert b.evaluate('async path=>(await fetch(path)).status',path) == 401
-    b.locator('#signLink').click()
-    b.locator('#libraryKey').fill(key)
-    b.locator('#locker').get_by_text('Sign in',exact=True).click()
-    b.get_by_text('Open my projects',exact=True).click()
-    b.locator('.cloudProject').get_by_text('Open',exact=True).click()
-    expect(b.locator('.eliCloud output')).to_contain_text('Revision 1',timeout=12000)
-    assert b.evaluate('bpm') == 95
-    b.get_by_text('Save to cloud',exact=True).click()
-    expect(b.locator('.eliCloud output')).to_contain_text('Saved to cloud · Revision 2',timeout=15000)
-    b.locator('.cloudProject').get_by_text('Revisions',exact=True).click()
-    expect(b.get_by_text('Restore as copy',exact=True)).to_have_count(2)
-    b.locator('.eliCloud').get_by_text('Close',exact=True).click()
-    b.locator('#coverBtn').click()
-    b.locator('#projectLink').click()
-    b.get_by_text('Sign out of library',exact=True).click()
-    expect(b.locator('#libraryKey')).to_be_visible()
-    assert b.evaluate('async path=>(await fetch(path)).status',path)==401
-    b.get_by_text('Create free library',exact=True).click()
-    expect(b.locator('#newKey')).to_be_visible()
-    assert b.evaluate("async()=>(await (await fetch('/api/library')).json()).signedIn")
-    assert b.evaluate('async path=>(await fetch(path)).status',path)==403
+    assert b.locator('#signLink, #projectLink, #cloudBtn').count() == 0
     assert b.request.delete(url+'/api/library',headers={'Origin':'https://other.invalid'}).status==403
     assert b.request.post(url+'/api/checkout',headers={'Origin':url},data={'plan':'month'}).status==503
     assert not errors,errors
-    print('Local Worker passed: cover, touch, audio engine, free library, cross-device recall, revisions, sign-out, tenant isolation, closed checkout.')
-
+    print('Local Worker passed: cover, touch, audio engine, no account UI, iPhone audio fallback, closed checkout.')
 
 def check_capture_controls(url, browser):
     # Synthetic inputs only. Changing tabs before Home must bring back the controls.

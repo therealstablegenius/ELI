@@ -8,14 +8,14 @@ This package updates the existing Worker **eli-v53-studio**, its apex custom dom
 
 1. Extract the entire ZIP. Install Node.js 24 LTS and npm. On Windows open `Deploy-Windows.cmd`. On macOS or Linux run `sh Deploy-Mac-Linux.command`. These launchers run the build, tests and configuration check before opening Cloudflare login.
 2. Confirm the displayed account owns the domain, Worker and bucket. Type `DEPLOY` to publish. The installer checks the existing bucket before publishing. For an authenticated terminal the equivalent sequence is `npm ci`, `npm test`, `npm run check`, then `npm run publish:eli`. Use this production configuration for future releases as well.
-3. Visit [ELI](https://eliworkstation.com) in a private window. Check that the cover loads, play a pad and start the beat. Check [/api/plan](https://eliworkstation.com/api/plan) for 16 tracks and [/api/library](https://eliworkstation.com/api/library) for enabled storage. Create a free library, save a project and restore it with the same key on a second device. Keep an offline backup.
+3. Visit [ELI](https://eliworkstation.com) in a private window. Check that the cover loads, play a pad and start the beat, including on an iPhone. Check [/api/plan](https://eliworkstation.com/api/plan) for 16 tracks. Save a project in the browser and download a portable copy from Disk. Keep an offline backup.
 4. In GitHub Actions, the existing main-branch deploy workflow uses `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Configure those in the repository or production environment secret store with access scoped to this account and domain. Verify that the **Deploy to Cloudflare Workers** step actually ran. A skipped deploy can still produce a successful workflow. Roll back through the Worker’s deployment history if a smoke test fails. Keep credentials out of the repository and chat.
 
 ## Free projects and Studio
 
-**Open studio** starts 16 tracks without signing in. **Projects** creates a private free library or opens one with a saved key. There is no email reset. A browser keeps its secure, HTTP-only cookie for 30 days. Anyone holding the key can read, edit or delete those projects. Save it privately. Library keys are separate from paid Studio restore keys.
+**Open studio** starts 16 tracks. No user-account screen appears anywhere in the hosted edition: there is no Projects, Sign in, or Cloud button, and projects save on the device, in the browser, or as a portable copy from Disk. **Plans** is the only cover dialog.
 
-Cloud uploads are manual. The free library holds 5 projects, 3 revisions per project, up to 12 MiB per revision and 60 MiB total. Audio travels with the beat. Video originals stay on the source device. Studio, beta and free libraries are separate. Download a project to transfer between them. R2 storage and requests may incur costs. The production config limits new library requests and writes to 12 per minute per connecting IP in each Cloudflare location. Monitor storage, usage and abuse.
+The library API and R2 bucket remain in the Worker, dormant, so existing stored projects are not deleted; nothing in the interface opens them. R2 storage and requests may incur costs. Monitor storage, usage and abuse.
 
 ## Run a beta
 
