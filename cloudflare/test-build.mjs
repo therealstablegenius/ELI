@@ -108,7 +108,7 @@ try {
   }
 
   // Every asset reference in index.html must be hashed and exist in public/.
-  const refs = html1.match(/assets\/[A-Za-z0-9_./-]+/g) || []
+  const refs = html1.match(/assets\/[A-Za-z0-9_][A-Za-z0-9_./-]*[A-Za-z0-9_]/g) || []
   assert.ok(refs.length >= 5, `Expected at least 5 rewritten asset refs, found ${refs.length}`)
   for (const ref of refs) {
     assert.match(ref, /^assets\/.+\.[0-9a-f]{8}\.[a-z0-9]+$/i, `Asset ref is not content-hashed: ${ref}`)
@@ -183,11 +183,11 @@ try {
   seedAssets(join(workLazy, 'assets'))
   writeFileSync(
     join(workLazy, 'ELI.html'),
-    "<!doctype html><meta charset=utf-8><script>function eliAsset(n){const k=n.replace(/^assets\\//,'');return window.__ELI_ASSETS__?.[n]||window.__ELI_ASSETS__?.[k]||'assets/'+k}const ASSETS={fflate:'assets/fflate.js',panels:['assets/panel0.webp','assets/panel1.webp','assets/panel2.webp','assets/panel3.webp']};</script>",
+    "<!doctype html><meta charset=utf-8><script>// Lazy scripts under assets/. Locally assets/<name>.\nfunction eliAsset(n){let p='assets/'+String(n).replace(/^assets\\//,''),m=window.__ELI_ASSETS__;return (m&&(m[p]||m[p.slice(7)]))||p}const ASSETS={fflate:'assets/fflate.js',panels:['assets/panel0.webp','assets/panel1.webp','assets/panel2.webp','assets/panel3.webp']};</script>",
   )
   build(cfLazy)
   const lazyHtml = readFileSync(join(cfLazy, 'public', 'index.html'), 'utf8')
-  const lazyRefs = lazyHtml.match(/assets\/[A-Za-z0-9_./-]+/g) || []
+  const lazyRefs = lazyHtml.match(/assets\/[A-Za-z0-9_][A-Za-z0-9_./-]*[A-Za-z0-9_]/g) || []
   assert.ok(lazyRefs.length >= 11, `Expected manifest + 5 rewritten ASSETS refs, got ${lazyRefs.length}`)
   const assetsObjPart = lazyHtml.slice(lazyHtml.indexOf('const ASSETS='))
   const assetsObjRefs = assetsObjPart.match(/assets\/[A-Za-z0-9_./-]+/g) || []

@@ -8,7 +8,7 @@ import { dirname, extname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HASHED_ASSET_RE = /^assets\/.+\.[0-9a-f]{8}(?:\.[^./]+)?$/
-const ASSET_REF_RE = /assets\/[A-Za-z0-9_./-]+/g
+const ASSET_REF_RE = /assets\/[A-Za-z0-9_][A-Za-z0-9_./-]*[A-Za-z0-9_]/g
 const DYNAMIC_ASSET_RE = /assets\/(?:[^"'`\s)]+['"]\s*\+|[^"'`\s)]*\$\{)/
 const LEGACY_SKIN_RE = /'url\("assets\/panel'\s*\+\s*([A-Za-z_$][\w$]*)\s*\+\s*'\.webp"\)'/g
 const ALLOWED_ASSET_EXTS = new Set(['.js', '.mjs', '.css', '.json', '.webp', '.png', '.jpg', '.jpeg', '.svg', '.avif', '.woff2', '.txt'])
