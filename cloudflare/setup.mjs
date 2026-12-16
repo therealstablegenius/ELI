@@ -5,7 +5,7 @@ import {stdin, stdout} from 'node:process'
 import {Writable} from 'node:stream'
 import {existsSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
-import {customerId, epoch, events, list, restoreKey, stripe} from './worker.mjs'
+import {customerId, epoch, events, list, mintBeta, restoreKey, stripe} from './worker.mjs'
 
 // Default ELI Studio prices in US cents. Setup prompts can override these.
 export const amounts = {month:499, year:3900, lifetime:7900}
@@ -17,9 +17,10 @@ const priceId = /^price_[A-Za-z0-9]+$/
 class SetupError extends Error {}
 
 function exec(args, secret) {
+  const {ELI_LICENSE_SECRET, ...childEnv} = process.env
   const options = secret === undefined ? {stdio:'inherit'} : {
     input:secret, stdio:['pipe','ignore','ignore'],
-    env:{...process.env, WRANGLER_LOG:'error', WRANGLER_LOG_SANITIZE:'true', WRANGLER_SEND_METRICS:'false'}
+    env:{...childEnv, WRANGLER_LOG:'error', WRANGLER_LOG_SANITIZE:'true', WRANGLER_SEND_METRICS:'false'}
   }
   const result = spawnSync(process.execPath, [wrangler,...args], options)
   if (result.status !== 0) throw new SetupError('Wrangler could not complete ' + args.join(' ') + '. Check the Cloudflare account, permissions and Worker name.')
@@ -31,10 +32,20 @@ function put(name, value) {
   console.log('Saved ' + name)
 }
 
-async function license() {
-  const result = spawnSync(process.execPath, [wrangler,'secret','list','--format','json'], {encoding:'utf8'})
+function secretNames() {
+  const {ELI_LICENSE_SECRET, ...childEnv} = process.env
+  const result = spawnSync(process.execPath, [wrangler,'secret','list','--format','json'], {encoding:'utf8',env:childEnv})
   if (result.status !== 0) throw new SetupError('Could not check Worker secret names. Confirm this Worker is deployed.')
-  const names = JSON.parse(result.stdout).map(entry => entry.name)
+  try {
+    const entries = JSON.parse(result.stdout)
+    if (Array.isArray(entries) && entries.every(entry => typeof entry?.name === 'string' && entry.name))
+      return entries.map(entry => entry.name)
+  } catch {}
+  throw new SetupError('Could not verify the Worker’s existing secret names. No secrets were changed.')
+}
+
+async function license() {
+  const names = secretNames()
   if (names.includes('ELI_LICENSE_SECRET')) return
   console.log('Without a separate license secret, rotating the Stripe key signs everyone out and invalidates restore keys.')
   if (names.includes('ELI_STRIPE_KEY') && await ask('Adding one now also signs existing buyers out. Type ADD to proceed: ') !== 'ADD')
@@ -204,7 +215,51 @@ async function setupProducts() {
   }
 }
 
+async function beta(args) {
+  const flags = {count:'1', days:'14', host:'https://eliworkstation.com'}
+  let install = false, rotate = false
+  while (args.length) {
+    const name = args.shift()
+    if (name === '--install') { install = true; continue }
+    if (name === '--rotate-secret') { rotate = true; continue }
+    if (!['--count','--days','--host'].includes(name) || !args.length)
+      throw new SetupError('Use beta [--count N] [--days D] [--host https://your-site] [--install]. Never pass secrets as arguments.')
+    flags[name.slice(2)] = args.shift()
+  }
+  if (!/^[1-9]\d{0,3}$/.test(flags.count) || Number(flags.count) > 1000 ||
+      !/^[1-9]\d{0,3}$/.test(flags.days) || Number(flags.days) > 3650)
+    throw new SetupError('Use 1 to 1000 codes and 1 to 3650 days.')
+  if (rotate && !install) throw new SetupError('--rotate-secret requires --install. No secrets were changed.')
+  const host = new URL(webhookURL(flags.host)).origin
+  if (install && secretNames().includes('ELI_LICENSE_SECRET')) {
+    if (!rotate) throw new SetupError('ELI_LICENSE_SECRET already exists. No secrets were changed. Set ELI_BETA to 1 and omit --install to issue codes. Only use --install --rotate-secret to deliberately replace the signing secret.')
+    console.error('WARNING: REPLACING ELI_LICENSE_SECRET. A different value signs everyone out, invalidates paid restore keys and beta codes, and removes browser access to beta projects.')
+  }
+  let secret = process.env.ELI_LICENSE_SECRET
+  if (!secret && stdin.isTTY) secret = await hidden('Paste the ELI_LICENSE_SECRET from your password manager')
+  if (!secret && !stdin.isTTY) {
+    secret = ''
+    stdin.setEncoding('utf8')
+    for await (const chunk of stdin) {
+      secret += chunk
+      if (secret.length > 4096) throw new SetupError('Expected a single license secret on standard input.')
+    }
+  }
+  secret = secret?.trim()
+  if (!secret || secret.length < 32 || /[\r\n]/.test(secret) || /^(sk|rk)_(test|live)_/.test(secret))
+    throw new SetupError('Provide the Worker’s single random license secret (at least 32 characters), not a Stripe key.')
+  if (install) {
+    put('ELI_LICENSE_SECRET',secret)
+    put('ELI_BETA','1')
+  }
+  for (let i = 0; i < Number(flags.count); i++) {
+    const {id,code,expires} = await mintBeta(secret,Number(flags.days))
+    console.log('ID:',id,'Expires:',new Date(expires*1000).toISOString(),'Code:',code,'Link:',host+'/?beta='+code)
+  }
+}
+
 async function main([command, target, ...extra]) {
+  if (command === 'beta') return beta(target === undefined ? [] : [target,...extra])
   const isSupport = ['key','revoke'].includes(command)
   if (extra.length || (!isSupport && target) || ![undefined,'billing','key','revoke','products','cloud'].includes(command))
     throw new SetupError('Use setup.mjs [billing|products|cloud|key <customer ID or email>|revoke <customer ID>]. Never pass secrets as arguments.')

@@ -170,8 +170,15 @@ function termsURL(value) {
   return null
 }
 
-async function status(api, env, c) {
-  const subs = await subscriptions(api, env, c?.id)
+function contact(env) {
+  return {
+    terms_url:termsURL(env.ELI_TERMS_URL),
+    support_email:/^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(env.ELI_SUPPORT_EMAIL) ? env.ELI_SUPPORT_EMAIL : null
+  }
+}
+
+async function status(api, env, c, verified) {
+  const subs = verified ?? await subscriptions(api, env, c?.id)
   const active = lifetime(c) || !!subs.first
   const prices = await catalog(env, api).catch(err => {
     if (!active) throw err
@@ -179,8 +186,7 @@ async function status(api, env, c) {
   })
   return {
     ready:true, customer:!!c, active, tracks:active ? 64 : 16,
-    terms_url:termsURL(env.ELI_TERMS_URL),
-    support_email:/^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(env.ELI_SUPPORT_EMAIL) ? env.ELI_SUPPORT_EMAIL : null,
+    ...contact(env), ...(betaEnabled(env) ? {beta:{enabled:true}} : {}),
     plan:null, renews:null, trialing:false, cancel_at_period_end:false,
     ...(lifetime(c) ? {plan:'lifetime'} : subs.first),
     duplicate:(lifetime(c) && !!subs.renewals.length) || await duplicate(api, env, c, subs.count).catch(() => false),
@@ -304,9 +310,9 @@ async function complete(api, env, url, start) {
 
 // RFC 4648 Base32, no padding. Preserve case-sensitive ID bytes on paper.
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-function encodeId(suffix) {
+function base32(data) {
   let bits = 0, value = 0, result = ''
-  for (const byte of bytes(suffix)) {
+  for (const byte of data) {
     value = (value << 8) | byte
     bits += 8
     while (bits >= 5) result += alphabet[(value >>> (bits -= 5)) & 31]
@@ -317,7 +323,18 @@ function encodeId(suffix) {
 export async function restoreKey(env, id, version='0') {
   if (!customerId.test(id) || !/^\d{1,15}$/.test(version)) throw Error('Invalid customer ID')
   const mac = await hmac(await signingKey(env), 'restore:' + id + ':' + version)
-  return 'ELI-' + encodeId(id.slice(4) + ':' + version) + '-' + mac.slice(0,26).toUpperCase()
+  return 'ELI-' + base32(bytes(id.slice(4) + ':' + version)) + '-' + mac.slice(0,26).toUpperCase()
+}
+
+function decode32(text) {
+  let bits = 0, value = 0
+  const data = []
+  for (const ch of text) {
+    value = (value << 5) | alphabet.indexOf(ch)
+    bits += 5
+    if (bits >= 8) data.push((value >>> (bits -= 8)) & 255)
+  }
+  return new Uint8Array(data)
 }
 
 async function restoredId(env, key) {
@@ -325,16 +342,100 @@ async function restoredId(env, key) {
   const normalized = key.replace(/\s/g, '').toUpperCase()
   const match = /^ELI-([A-Z2-7]{2,231})-[A-F0-9]{26}$/.exec(normalized)
   if (!match) return null
-  let bits = 0, value = 0, id = 'cus_'
-  for (const ch of match[1]) {
-    value = (value << 5) | alphabet.indexOf(ch)
-    bits += 5
-    if (bits >= 8) id += String.fromCharCode((value >>> (bits -= 8)) & 255)
-  }
+  const id = 'cus_' + String.fromCharCode(...decode32(match[1]))
   const [customer,version] = id.split(':')
   if (!customerId.test(customer) || !/^\d{1,15}$/.test(version)
       || !equal(normalized, await restoreKey(env,customer,version))) return null
   return {id:customer,version}
+}
+
+
+// Seven payload bytes: 40 random bits of ID, then a 16-bit UTC day (exclusive).
+const betaEnabled = env => env.ELI_BETA === '1' && !!env.ELI_LICENSE_SECRET
+const betaAccess = '__Host-eli-beta'
+const betaReader = '__Host-eli-beta-read'
+const now = () => Math.floor(Date.now()/1000)
+const betaMac = async (secret,payload) => (await hmac(secret,'eli-beta-v1:' + payload)).slice(0,24).toUpperCase()
+
+export async function mintBeta(secret, days) {
+  const payload = crypto.getRandomValues(new Uint8Array(7))
+  const day = Math.ceil(now()/86400) + days
+  if (!secret || !Number.isInteger(days) || days < 1 || day > 65535) throw Error('Invalid beta settings')
+  new DataView(payload.buffer).setUint16(5,day)
+  const data = base32(payload)
+  return {
+    id:hex(payload.slice(0,5)).toUpperCase(), expires:day * 86400,
+    code:'ELIB-' + data + '-' + await betaMac(secret,data)
+  }
+}
+
+function betaAccount(env,tenant,expiration,readOnly=false) {
+  const blocked = (env.ELI_BETA_REVOKED || '').toUpperCase().split(',').map(v => v.trim())
+  if (blocked.includes(tenant.split('_')[0])) return null
+  let expires = expiration
+  if (env.ELI_BETA_UNTIL) {
+    const stop = Date.parse(env.ELI_BETA_UNTIL)
+    expires = Number.isFinite(stop) ? Math.min(expires,Math.floor(stop/1000)) : 0
+  }
+  const active = !readOnly && betaEnabled(env) && now() < expires
+  return {customer:'beta_' + tenant, plan:'beta', beta:true, active, expires}
+}
+
+async function redeem(env,code) {
+  if (typeof code !== 'string' || code.length > 200) return null
+  const match = /^ELIB([A-Z2-7]{12})([A-F0-9]{24})$/.exec(code.replace(/[-\s]/g,'').toUpperCase())
+  if (!match || !equal(match[2],await betaMac(env.ELI_LICENSE_SECRET,match[1]))) return null
+  const data = decode32(match[1])
+  const id = hex(data.slice(0,5)).toUpperCase()
+  // The invitation identifies a revocation group, not a project library.
+  // Each successful claim gets an independent 128-bit tenant suffix.
+  const claim = hex(crypto.getRandomValues(new Uint8Array(16))).toUpperCase()
+  return betaAccount(env,id + '_' + claim,(data[5]*256 + data[6])*86400)
+}
+
+// Access expires with the code. A differently signed reader cookie preserves
+// the same tenant for downloads after expiry; it can never authorize writes.
+async function betaToken(env,kind,tenant,expires) {
+  const token = kind + '.' + tenant + '.' + expires
+  return token + '.' + await hmac(env.ELI_LICENSE_SECRET,'eli-beta-session-v1:' + token)
+}
+
+async function readBeta(env,read) {
+  if (!env.ELI_LICENSE_SECRET) return null
+  for (const [name,kind] of [[betaAccess,'beta'],[betaReader,'reader']]) {
+    const token = read(name)
+    if (!token) continue
+    const [,tenant,expires] = token.split('.')
+    if (!/^[A-F0-9]{10}_[A-F0-9]{32}$/.test(tenant) || !/^\d{10}$/.test(expires)) continue
+    if (!equal(token,await betaToken(env,kind,tenant,expires))) continue
+    return betaAccount(env,tenant,Number(expires),kind === 'reader')
+  }
+  return null
+}
+
+function betaPlan(env,ready,account) {
+  const active = !!account?.active
+  return {
+    ready, customer:false, active, tracks:active ? 64 : 16,
+    plan:account?.plan ?? null, expires:account?.expires ?? null,
+    beta:{enabled:betaEnabled(env)}, trial_days:0, plans:[],
+    trialing:false, cancel_at_period_end:false, renews:null, duplicate:false, past_due:false,
+    ...contact(env)
+  }
+}
+
+async function betaSession(env,ready,account) {
+  const response = json(betaPlan(env,ready,account))
+  const {customer,expires} = account, tenant = customer.slice(5), age = expires - now()
+  response.headers.append('Set-Cookie',cookie(betaAccess,await betaToken(env,'beta',tenant,expires),age))
+  response.headers.append('Set-Cookie',cookie(betaReader,await betaToken(env,'reader',tenant,expires),age + 31536000))
+  return response
+}
+
+function signout() {
+  const response = json({},200,clear)
+  for (const name of [betaAccess,betaReader,'__Host-eli-start']) response.headers.append('Set-Cookie',cookie(name,'',0))
+  return response
 }
 
 export const events = ['checkout.session.completed','checkout.session.async_payment_succeeded','charge.refunded','charge.dispute.created']
@@ -368,8 +469,8 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(req)
-    if (!env.ELI_STRIPE_KEY || !env.ELI_STRIPE_PRICE)
-      return path === '/api/plan' ? json({tracks:16, ready:false}) : error('Billing disabled', 503)
+    const ready = !!(env.ELI_STRIPE_KEY && env.ELI_STRIPE_PRICE)
+    const disabled = () => error('Billing disabled',503)
     const post = req.method === 'POST'
     if (!['GET','HEAD'].includes(req.method) && !(post && path === '/api/webhook')
         && req.headers.get('Origin') !== url.origin) return json({},403)
@@ -378,28 +479,40 @@ export default {
     const api = (route, params, options) => stripe(env.ELI_STRIPE_KEY, route, params, options)
     try {
       const token = read('__Host-eli')
-      if (path === '/api/pack' || path.startsWith('/api/projects')) {
-        const c = await current(api,env,token)
-        let account = null
-        if (c) {
-          const plan = lifetime(c) ? 'lifetime' : (await subscriptions(api,env,c.id)).first?.plan ?? null
-          account = {customer:c.id, active:!!plan, plan}
+      if (post && path === '/api/signout')
+        return ready || betaEnabled(env) || read(betaAccess) || read(betaReader) ? signout() : disabled()
+      const claiming = path === '/api/beta'
+      const extension = path === '/api/pack' || path.startsWith('/api/projects')
+      if (claiming || extension || (path === '/api/plan' && req.method === 'GET')) {
+        if (claiming && !betaEnabled(env)) return json({},404)
+        if (claiming && !post) return json({},405)
+        const beta = claiming ? await redeem(env,(await body(req))?.code) : await readBeta(env,read)
+        if (claiming && !beta?.active) return error('This beta code is invalid, expired or revoked',403)
+        if (!ready && !beta && !betaEnabled(env)) {
+          return extension ? disabled() : json({tracks:16,ready:false})
+        }
+        // Never fetch Stripe for beta alone. A verified, paying customer wins
+        // whenever both identities are present, including a beta-code claim.
+        const c = ready && token ? await current(api,env,token) : null
+        const subs = c && !lifetime(c) ? await subscriptions(api,env,c.id) : undefined
+        const plan = lifetime(c) ? 'lifetime' : subs?.first?.plan ?? null
+        const account = plan || !beta ? (c ? {customer:c.id,active:!!plan,plan} : null) : beta
+        if (!extension) {
+          if (claiming && !plan) return await betaSession(env,ready,beta)
+          const data = account?.beta || !ready ? betaPlan(env,ready,beta) : await status(api,env,c,subs)
+          return json(data,200,ready && token && !c ? clear : {})
         }
         const handler = path === '/api/pack' ? handlePack : handleProjects
         const response = await handler(req,env,url,account,{json})
-        if (token && !c) response.headers.append('Set-Cookie',clear['Set-Cookie'])
+        if (ready && token && !c) response.headers.append('Set-Cookie',clear['Set-Cookie'])
         return response
       }
+      if (!ready) return disabled()
       if (req.method === 'GET') {
         if (path === '/api/return') return await complete(api, env, url, read('__Host-eli-start'))
-        if (path === '/api/plan') {
-          const c = await current(api,env,token)
-          return json(await status(api,env,c),200,token && !c ? clear : {})
-        }
       }
       if (!post || path === '/api/plan' || path === '/api/return') return json({},405)
       if (path === '/api/webhook') return await webhook(req, api, env)
-      if (path === '/api/signout') return json({},200,clear)
       if (path === '/api/checkout') {
         const c = await current(api,env,token)
         const response = await checkout(req,api,env,c,url.origin)
