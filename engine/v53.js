@@ -142,6 +142,10 @@ class Pulse extends AudioWorkletProcessor {
     this.stats = { stats: true, count: 0, peak: 0, prePeak: 0, busPeak: 0 };
     this.frames = 0;
     this.phase = 0;
+    this.clickTick = 0;
+    this.clickLeft = 0;
+    this.clickPhase = 0;
+    this.clickFreq = 1560;
     this.index = 0;
     this.port.onmessage = ({ data: d }) => {
       if (!d || typeof d !== "object") return;
@@ -181,8 +185,15 @@ class Pulse extends AudioWorkletProcessor {
       if (d.start === true && (this.state === "STOPPED" || this.state === "ARMED")) {
         this.notifyStart = d.notifyStart === true;
         this.changed = true;
-        this.units = this.phase = this.index = this.odd = 0;
+        if (!d.continue) this.units = this.phase = this.index = this.odd = 0;
+        this.clickTick = Math.ceil(this.units / sampleRate / 480) * 480;
         this.state = transport(this.state, "start");
+      }
+      if (Number.isFinite(d.seekTicks) && d.seekTicks >= 0) {
+        this.units = d.seekTicks * sampleRate;
+        this.phase = d.seekTicks;
+        this.changed = true;
+        this.clickTick = Math.ceil(d.seekTicks / 480) * 480;
       }
       if (d.stop === true) {
         this.notifyStart = false;
@@ -379,6 +390,13 @@ class Pulse extends AudioWorkletProcessor {
             if (c.send) this.port.postMessage(e);
           }
         }
+        if (c.click && this.units / sampleRate >= this.clickTick - 1e-7) {
+          this.clickLeft = Math.round(sampleRate * 0.045);
+          this.clickPhase = 0;
+          this.clickFreq = this.clickTick % 1920 === 0 ? 2093 : 1560;
+          this.clickTick += 480;
+          if (this.clickTick >= c.total) this.clickTick -= c.total;
+        }
         // Integer tick numerator prevents accumulated fractional-sample drift.
         this.units += c.bpm * (LIMITS.ppqn / 60);
         if (this.units >= wrap) {
@@ -397,6 +415,13 @@ class Pulse extends AudioWorkletProcessor {
         sample(v, this.guard);
         l += v.outL;
         r += v.outR;
+      }
+      if (this.clickLeft > 0) {
+        let env = this.clickLeft / (sampleRate * 0.045);
+        this.clickPhase += 6.283185 * this.clickFreq / sampleRate;
+        let click = Math.sin(this.clickPhase) * env * env * 0.5;
+        l += click; r += click;
+        this.clickLeft--;
       }
       L[j] = Math.tanh(l * boost);
       R[j] = Math.tanh(r * boost);
