@@ -521,14 +521,16 @@ var S={source:"ref",time:8,dur:60,playing:false,rate:1,fps:24,inP:null,outP:null
        bypass:false,split:false,loop:false,scope:"wave",bank:1,fileName:null,look:"Neutral",shuttle:0};
 var video=document.createElement("video");video.playsInline=true;video.crossOrigin="anonymous";
 var imgEl=null;
+var midiMsg="";
 
 /* ============ command bus ============ */
 var busLines=[];
-function tcF(frames){var f=Math.round(S.fps);frames=Math.max(0,Math.round(frames));
-  function p(n){return String(n).padStart(2,"0")}
-  var fr=frames%f,s=Math.floor(frames/f);
+// Non-drop-frame timecode counts whole frames at the nominal rate (24 for 23.976, 30 for 29.97).
+function frames(t){return Math.round(Math.max(0,t||0)*S.fps)}
+function tcFrames(n){var b=Math.round(S.fps),fr=n%b,s=Math.floor(n/b);
+  function p(x){return String(x).padStart(2,"0")}
   return p(Math.floor(s/3600))+":"+p(Math.floor(s/60)%60)+":"+p(s%60)+":"+p(fr)}
-function tc(t){return tcF(Math.round(Math.max(0,t||0)*S.fps))}
+function tc(t){return tcFrames(Math.floor(Math.max(0,t||0)*S.fps+1e-6))}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function emit(cmd,val,amber){
@@ -801,7 +803,7 @@ $("fileIn").onchange=function(e){
   video.removeAttribute("src");video.load();
   S.fileName=f.name;var url=URL.createObjectURL(f);curURL=url;
   if(f.type.indexOf("image")===0){
-    imgEl=new Image();imgEl.onload=function(){setSource("image","LOCAL STILL · "+f.name.toUpperCase());
+    imgEl=new Image();imgEl.onload=function(){S.inP=null;S.outP=null;S.cuts=[];setSource("image","LOCAL STILL · "+f.name.toUpperCase());
       emit("MEDIA_LOAD",f.name);toast("Still loaded — grade it, then export the .cube")};
     imgEl.onerror=function(){toast("That image could not be read. Try a JPG or PNG.")};
     imgEl.src=url;return;
@@ -1230,7 +1232,7 @@ function renderDeck(){
           '<select id="fpsSel" aria-label="Frames per second">'+
           [23.976,24,25,29.97,30,60].map(function(f){
             return '<option value="'+f+'"'+(S.fps===f?" selected":"")+">"+f+" fps</option>"}).join("")+"</select>"+
-          '<button class="key" id="midiBtn">CONNECT MIDI</button><span class="note" id="midiState"></span></div>'+
+          '<button class="key" id="midiBtn">CONNECT MIDI</button><span class="note" id="midiState">'+esc(midiMsg)+'</span></div>'+
         '<div class="ctl-row"><span class="rl">EDIT LIST</span></div><div class="edits">'+edits+"</div>"+
         '<p class="note">Keys work too: space plays, I / O mark, C cuts, arrows jog a frame, 1–5 switch banks. A MIDI controller\'s first eight CCs land on Bank 1\'s encoders — the tethered-rig rehearsal.</p>'+
       "</div></div>";
@@ -1286,9 +1288,10 @@ function renderDeck(){
       JSON.stringify(awsManifest(),null,2),"application/json");emit("AWS_MANIFEST","DOWNLOADED")};
     $("awsCopy").onclick=function(){
       var txt=JSON.stringify(awsManifest(),null,2);
-      if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){toast("AWS manifest copied")},
-        function(){toast("Copy blocked here — use Download")});
-      emit("AWS_MANIFEST","COPIED")};
+      if(navigator.clipboard)navigator.clipboard.writeText(txt).then(
+        function(){toast("AWS manifest copied");emit("AWS_MANIFEST","COPIED")},
+        function(){toast("Copy blocked here — use Download");emit("AWS_MANIFEST","COPY BLOCKED",true)});
+      else{toast("Copy is not available here — use Download");emit("AWS_MANIFEST","COPY UNAVAILABLE",true)}};
   }
 }
 function paintFlow(){
@@ -1332,7 +1335,8 @@ function bindJog(){
 }
 function connectMIDI(){
   var st=$("midiState");
-  if(!navigator.requestMIDIAccess){st.textContent="WebMIDI is not in this browser — Chrome or Edge carries it.";return}
+  function setSt(t){midiMsg=t;var el=$("midiState");if(el)el.textContent=t}
+  if(!navigator.requestMIDIAccess){setSt("WebMIDI is not in this browser — Chrome or Edge carries it.");return}
   navigator.requestMIDIAccess().then(function(acc){
     var ids=["exposure","contrast","saturation","temp","tint","hue","vibrance","pivot"],n=0;
     acc.inputs.forEach(function(inp){n++;
@@ -1342,9 +1346,9 @@ function connectMIDI(){
           var id=ids[d[1]-1],e=ENC[id];setParam(id,e[1]+d[2]/127*(e[2]-e[1]))}
         if((d[0]&0xf0)===0x90&&d[2]>0&&d[1]>=36&&d[1]<=40)selectBank(d[1]-35);
       }});
-    st.textContent=n?(n+" MIDI input"+(n>1?"s":"")+" live · CC1–8 → Bank 1 encoders"):"No MIDI device found — plug the proto-deck in and retry.";
+    setSt(n?(n+" MIDI input"+(n>1?"s":"")+" live · CC1–8 → Bank 1 encoders"):"No MIDI device found — plug the proto-deck in and retry.");
     emit("WEBMIDI",n?n+" INPUTS":"NO DEVICE");
-  },function(){st.textContent="MIDI permission was refused in this browser."});
+  },function(){setSt("MIDI permission was refused in this browser.")});
 }
 
 /* ============ export ============ */
@@ -1371,11 +1375,12 @@ function transform(c){ /* JS mirror of the shader's color math (spatial film eff
   var sat=P.saturation+P.vibrance*(1-clamp(Math.max.apply(null,c)-Math.min.apply(null,c),0,1));
   c=c.map(function(v){return l+(v-l)*sat});
   if(P.hue){
-    var a=P.hue*Math.PI,co=Math.cos(a),si=-Math.sin(a); /* sign matches shader hueRot */
+    var a=P.hue*Math.PI,co=Math.cos(a),si=Math.sin(a);
     var A=.299+.701*co+.168*si,B=.587-.587*co+.330*si,C=.114-.114*co-.497*si,
         D=.299-.299*co-.328*si,E=.587+.413*co+.035*si,F=.114-.114*co+.292*si,
         G=.299-.3*co+1.25*si,H=.587-.588*co-1.05*si,I=.114+.886*co-.203*si;
-    c=[c[0]*A+c[1]*D+c[2]*G,c[0]*B+c[1]*E+c[2]*H,c[0]*C+c[1]*F+c[2]*I];
+    /* GLSL mat3 fills by columns; row-vector times matrix, matching shader hueRot exactly */
+    c=[c[0]*A+c[1]*B+c[2]*C,c[0]*D+c[1]*E+c[2]*F,c[0]*G+c[1]*H+c[2]*I];
   }
   if(P.film>0){
     var f=c.map(function(v){return v*v*(3-2*v)});
@@ -1406,12 +1411,12 @@ $("exStill").onclick=function(){
 $("exEdl").onclick=function(){
   var pts=[S.inP||0].concat(S.cuts.filter(function(c){return c>(S.inP||0)&&c<(S.outP||duration())}))
     .concat([S.outP||duration()]);
-  pts=pts.map(function(t){return Math.round(t*S.fps)});
+  pts=pts.map(frames).filter(function(f,i,a){return i===0||f>a[i-1]});
   var lines=["TITLE: ELI VIDEO — "+(S.fileName||"REFERENCE"),"FCM: NON-DROP FRAME",""],rec=0;
   for(var i=0;i<pts.length-1;i++){
     var len=pts[i+1]-pts[i];
     lines.push(String(i+1).padStart(3,"0")+"  AX       V     C        "+
-      tcF(pts[i])+" "+tcF(pts[i+1])+" "+tcF(rec)+" "+tcF(rec+len));
+      tcFrames(pts[i])+" "+tcFrames(pts[i+1])+" "+tcFrames(rec)+" "+tcFrames(rec+len));
     lines.push("* FROM CLIP NAME: "+(S.fileName||"ELI REFERENCE"));
     lines.push("* ASC_SOP ("+P.slope.toFixed(4)+" "+P.slope.toFixed(4)+" "+P.slope.toFixed(4)+")("+
       P.offset.toFixed(4)+" "+P.offset.toFixed(4)+" "+P.offset.toFixed(4)+")("+
@@ -1449,7 +1454,7 @@ function paintSummary(){handoff();
 /* ============ boot ============ */
 try{var saved=JSON.parse(localStorage.getItem("eliVideoHandoff")||"null");
   if(saved){Object.assign(P,saved.params||{});if(saved.wheels)wheels=saved.wheels;
-    S.fps=saved.fps||24;S.inP=saved.in;S.outP=saved.out;S.cuts=saved.cuts||[];
+    S.fps=saved.fps||24; /* grade remembered; marks belong to the clip they were made on */
     S.look=saved.look||"Neutral"}}catch(e){}
 initGL();
 Array.prototype.forEach.call($("banks").children,function(c){

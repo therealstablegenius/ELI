@@ -109,6 +109,11 @@ export function validatePublic(outDir) {
     }
   }
 
+  const videoPath = join(outDir, 'video.html')
+  if (existsSync(videoPath) && /https?:\/\/fonts\.(googleapis|gstatic)\.com/.test(readFileSync(videoPath, 'utf8'))) {
+    throw new Error('public/video.html loads third-party fonts; use the system mono stack.')
+  }
+
   const allPublicFiles = walkSorted(outDir)
   for (const { rel } of allPublicFiles) {
     if (FORBIDDEN_FILE_RE.test(rel)) {
