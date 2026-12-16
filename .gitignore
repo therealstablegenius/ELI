@@ -11,6 +11,7 @@ venv/
 node_modules/
 .wrangler/
 cloudflare/public/
+cloudflare/studio-pack.json
 cloudflare/wrangler.domain.jsonc
 
 # Packaging & release archives

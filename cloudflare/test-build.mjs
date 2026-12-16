@@ -1,5 +1,6 @@
 // Fast, offline tests for build.mjs and domain.mjs.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -145,7 +146,10 @@ try {
   build(cfLazy)
   const lazyHtml = readFileSync(join(cfLazy, 'public', 'index.html'), 'utf8')
   const lazyRefs = lazyHtml.match(/assets\/[A-Za-z0-9_./-]+/g) || []
-  assert.equal(lazyRefs.length, 5)
+  assert.ok(lazyRefs.length >= 11, `Expected manifest + 5 rewritten ASSETS refs, got ${lazyRefs.length}`)
+  const assetsObjPart = lazyHtml.slice(lazyHtml.indexOf('const ASSETS='))
+  const assetsObjRefs = assetsObjPart.match(/assets\/[A-Za-z0-9_./-]+/g) || []
+  assert.equal(assetsObjRefs.length, 5)
   for (const ref of lazyRefs) {
     assert.match(ref, /^assets\/.+\.[0-9a-f]{8}\.[a-z0-9]+$/i)
     assert.ok(existsSync(join(cfLazy, 'public', ...ref.split('/'))))
@@ -174,7 +178,80 @@ try {
   writeFileSync(join(workBadFile, 'assets', '.env'), 'SECRET=1\n')
   assert.throws(() => build(cfBadFile), /disallowed file/i)
 
-  // 6. domain.mjs JSONC comment/trailing-comma parsing & apex-only assertion.
+  // 6. Lazy modules (plugins.js, plugins/*.json, cloud.js) + paid studio.json Worker-only isolation.
+  const workPaid = join(tmpRoot, 'paid-pack')
+  const cfPaid = join(workPaid, 'cloudflare')
+  mkdirSync(join(workPaid, 'assets', 'plugins'), { recursive: true })
+  mkdirSync(cfPaid, { recursive: true })
+  cpSync(join(repoRoot, 'assets'), join(workPaid, 'assets'), { recursive: true })
+  writeFileSync(join(workPaid, 'assets', 'plugins.js'), 'export const load = () => window.eliAsset("plugins/catalog.json")\n')
+  writeFileSync(join(workPaid, 'assets', 'cloud.js'), 'export const workerUrl = import.meta.url\n')
+  writeFileSync(join(workPaid, 'assets', 'plugins', 'catalog.json'), JSON.stringify({ packs: ['free', 'studio'] }))
+  writeFileSync(join(workPaid, 'assets', 'plugins', 'free.json'), JSON.stringify({ id: 'free', items: [1] }))
+  const paidMarker = 'PAID_STUDIO_PACK_SENTINEL_9f2a'
+  const studioJsonContent = JSON.stringify({ id: 'studio', marker: paidMarker })
+  writeFileSync(join(workPaid, 'assets', 'plugins', 'studio.json'), studioJsonContent)
+  writeFileSync(
+    join(workPaid, 'ELI.html'),
+    "<!doctype html><meta charset=utf-8><script>const p=window.eliAsset('plugins.js');const c=import('./assets/cloud.js');</script>",
+  )
+
+  const paidRes = build(cfPaid)
+  assert.equal(paidRes.mode, 'built')
+  assert.deepEqual(paidRes.workerCopied, ['studio-pack.json'])
+  assert.ok(paidRes.manifestObj['plugins.js'].startsWith('assets/plugins.'), 'plugins.js missing from manifest')
+  assert.ok(paidRes.manifestObj['plugins/catalog.json'].startsWith('assets/plugins/catalog.'), 'catalog.json missing from manifest')
+  assert.ok(paidRes.manifestObj['plugins/free.json'].startsWith('assets/plugins/free.'), 'free.json missing from manifest')
+  assert.ok(paidRes.manifestObj['cloud.js'].startsWith('assets/cloud.'), 'cloud.js missing from manifest')
+  assert.equal('plugins/studio.json' in paidRes.manifestObj, false, 'paid studio.json must not appear in __ELI_ASSETS__')
+
+  const paidPubSnap = snapshotDir(join(cfPaid, 'public'))
+  for (const rel of paidPubSnap.keys()) {
+    assert.doesNotMatch(rel, /studio/i, `Paid studio pack leaked into public/: ${rel}`)
+  }
+  const paidHtml = readFileSync(join(cfPaid, 'public', 'index.html'), 'utf8')
+  assert.equal(paidHtml.includes(paidMarker), false, 'Paid studio marker leaked into public/index.html')
+  assert.ok(paidHtml.includes('window.__ELI_ASSETS__='), 'Missing __ELI_ASSETS__ manifest injection')
+  assert.ok(paidHtml.includes('window.eliAsset='), 'Missing eliAsset helper injection')
+
+  // Verify studio-pack.json is copied next to worker.mjs and bundled by Wrangler dry run.
+  const copiedPackPath = join(cfPaid, 'studio-pack.json')
+  assert.ok(existsSync(copiedPackPath), 'studio-pack.json was not copied next to worker.mjs')
+  assert.equal(readFileSync(copiedPackPath, 'utf8'), studioJsonContent)
+
+  writeFileSync(
+    join(cfPaid, 'pack.mjs'),
+    "import pack from './studio-pack.json' with { type: 'json' };\nexport const getPaidPack = () => pack;\n",
+  )
+  writeFileSync(
+    join(cfPaid, 'worker.mjs'),
+    "import { getPaidPack } from './pack.mjs';\nexport default { fetch(req, env) { return new URL(req.url).pathname === '/api/pack' ? Response.json(getPaidPack()) : env.ASSETS.fetch(req); } };\n",
+  )
+  cpSync(join(here, 'wrangler.jsonc'), join(cfPaid, 'wrangler.jsonc'))
+
+  const wranglerBin = join(here, 'node_modules', '.bin', process.platform === 'win32' ? 'wrangler.cmd' : 'wrangler')
+  if (existsSync(wranglerBin)) {
+    const bundleOut = join(tmpRoot, 'worker-bundle')
+    execFileSync(wranglerBin, ['deploy', '--dry-run', '--outdir', bundleOut], {
+      cwd: cfPaid,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    })
+    const bundledFiles = readdirSync(bundleOut)
+    const workerBundle = bundledFiles.find((f) => f.endsWith('.js') || f.endsWith('.mjs'))
+    assert.ok(workerBundle, `Expected bundled worker script in ${bundleOut}`)
+    const workerCode = readFileSync(join(bundleOut, workerBundle), 'utf8')
+    assert.ok(workerCode.includes(paidMarker), 'Paid studio-pack.json was not bundled into the Worker dry-run output')
+  }
+
+  // Referencing paid studio.json from ELI.html must fail loudly.
+  writeFileSync(
+    join(workPaid, 'ELI.html'),
+    "<!doctype html><meta charset=utf-8><script>fetch('assets/plugins/studio.json')</script>",
+  )
+  assert.throws(() => build(cfPaid), /Unresolved asset reference/)
+
+  // 7. domain.mjs JSONC comment/trailing-comma parsing & apex-only assertion.
   const sampleJsonc = `{
     // single-line comment with "quotes"
     "name": "eli-v53-studio",

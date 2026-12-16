@@ -1,5 +1,7 @@
-// Builds public/ from ../ELI.html and ../assets with content-hashed assets and _headers.
-// Runs automatically before check, preview and deploy.
+// Builds public/ from ../ELI.html and ../assets with content-hashed assets,
+// window.__ELI_ASSETS__ / window.eliAsset manifest injection, and _headers.
+// Paid assets/plugins/studio.json is excluded from public/ and copied to ./studio-pack.json
+// next to worker.mjs for entitled Worker responses.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, posix, resolve } from 'node:path'
@@ -9,8 +11,13 @@ const HASHED_ASSET_RE = /^assets\/.+\.[0-9a-f]{8}(?:\.[^./]+)?$/
 const ASSET_REF_RE = /assets\/[A-Za-z0-9_./-]+/g
 const DYNAMIC_ASSET_RE = /assets\/[^"'`\s)]*(?:\$\{|['"]\s*\+)/
 const LEGACY_SKIN_RE = /'url\("assets\/panel'\s*\+\s*([A-Za-z_$][\w$]*)\s*\+\s*'\.webp"\)'/g
-const ALLOWED_ASSET_EXTS = new Set(['.js', '.mjs', '.css', '.webp', '.png', '.jpg', '.jpeg', '.svg', '.avif', '.woff2', '.txt'])
-const FORBIDDEN_FILE_RE = /(?:^|\/)(?:\.[^/]+|.*\.map|.*\.sqlite.*|.*\.db(?:-wal|-shm|-journal)?|.*\.pem|.*\.key)$/i
+const ALLOWED_ASSET_EXTS = new Set(['.js', '.mjs', '.css', '.json', '.webp', '.png', '.jpg', '.jpeg', '.svg', '.avif', '.woff2', '.txt'])
+const FORBIDDEN_FILE_RE = /(?:^|\/)(?:\.[^/]+|.*\.map|.*\.sqlite.*|.*\.db(?:-wal|-shm|-journal)?|.*\.pem|.*\.key|studio(?:-pack)?\.json)$/i
+
+// Paid/private assets that must never be exposed in public/ but are copied next to worker.mjs.
+export const WORKER_ONLY_ASSETS = new Map([
+  ['plugins/studio.json', 'studio-pack.json'],
+])
 
 export function buildHeaders() {
   return [
@@ -62,6 +69,15 @@ function hashRelPath(rel, buf) {
   return dir === '.' ? hashedBase : posix.join(dir, hashedBase)
 }
 
+function buildAssetManifestScript(manifestObj) {
+  const json = JSON.stringify(manifestObj).replace(/</g, '\\u003c')
+  return (
+    `<script>window.__ELI_ASSETS__=${json};` +
+    `window.eliAsset=function(p){var k=String(p).replace(/^\\.\\/+/, '').replace(/^assets\\//,'');` +
+    `return window.__ELI_ASSETS__[k]||('assets'+'/'+k);};</script>`
+  )
+}
+
 export function validatePublic(outDir) {
   const indexPath = join(outDir, 'index.html')
   const headersPath = join(outDir, '_headers')
@@ -71,6 +87,9 @@ export function validatePublic(outDir) {
   const html = readFileSync(indexPath, 'utf8')
   if (!html.includes('<meta name=eli-cloud content=1>')) {
     throw new Error('public/index.html is missing the eli-cloud meta tag.')
+  }
+  if (!html.includes('window.__ELI_ASSETS__=')) {
+    throw new Error('public/index.html is missing the window.__ELI_ASSETS__ manifest.')
   }
   if (DYNAMIC_ASSET_RE.test(html)) {
     throw new Error('public/index.html still contains an unrewritten dynamic assets/ expression.')
@@ -94,6 +113,9 @@ export function validatePublic(outDir) {
   for (const { rel } of allPublicFiles) {
     if (FORBIDDEN_FILE_RE.test(rel)) {
       throw new Error(`Forbidden file found in public/: ${rel}`)
+    }
+    if (/studio(?:-pack)?(?:\.[0-9a-f]{8})?\.json$/i.test(rel)) {
+      throw new Error(`Paid studio pack leaked into public/: ${rel}`)
     }
   }
 }
@@ -119,10 +141,21 @@ export function build(baseDir) {
     }
 
     const assetMap = new Map()
+    const manifestObj = {}
     const emittedSet = new Set()
     const writes = []
+    const workerCopied = []
 
     for (const { full, rel } of sourceAssets) {
+      // Paid/private Worker-only assets go next to worker.mjs, never into public/.
+      if (WORKER_ONLY_ASSETS.has(rel)) {
+        const destName = WORKER_ONLY_ASSETS.get(rel)
+        const destPath = join(baseDir, destName)
+        writeFileSync(destPath, readFileSync(full))
+        workerCopied.push(destName)
+        continue
+      }
+
       const ext = extname(rel).toLowerCase()
       if (FORBIDDEN_FILE_RE.test(rel) || !ALLOWED_ASSET_EXTS.has(ext)) {
         throw new Error(`Refusing to copy disallowed file from assets/: ${rel}`)
@@ -132,11 +165,12 @@ export function build(baseDir) {
       const origUrl = `assets/${rel}`
       const hashedUrl = `assets/${hashedRel}`
       assetMap.set(origUrl, hashedUrl)
+      manifestObj[rel] = hashedUrl
       emittedSet.add(hashedUrl)
       writes.push({ hashedRel, buf })
     }
 
-    let html = rawHtml.replace(tag, tag + '<meta name=eli-cloud content=1>')
+    let html = rawHtml
     let rewrittenCount = 0
 
     // Support legacy dynamic panel skin pattern prior to static ASSETS map migration.
@@ -165,9 +199,14 @@ export function build(baseDir) {
       return hashed
     })
 
-    if (rewrittenCount === 0) {
+    const usesHelper = html.includes('eliAsset(') || html.includes('__ELI_ASSETS__')
+    if (rewrittenCount === 0 && !usesHelper) {
       throw new Error('No assets/ references were found or rewritten in ELI.html.')
     }
+
+    const cloudMeta = '<meta name=eli-cloud content=1>'
+    const manifestScript = buildAssetManifestScript(manifestObj)
+    html = html.replace(tag, tag + cloudMeta + manifestScript)
 
     rmSync(out, { recursive: true, force: true })
     mkdirSync(join(out, 'assets'), { recursive: true })
@@ -182,8 +221,9 @@ export function build(baseDir) {
     writeFileSync(join(out, '_headers'), buildHeaders())
 
     validatePublic(out)
-    console.log(`Built public/ from ELI.html (${writes.length} hashed assets)`)
-    return { mode: 'built', assetMap, out }
+    const workerNote = workerCopied.length ? `, Worker-only: ${workerCopied.join(', ')}` : ''
+    console.log(`Built public/ from ELI.html (${writes.length} hashed assets${workerNote})`)
+    return { mode: 'built', assetMap, manifestObj, workerCopied, out }
   }
 
   if (existsSync(join(out, 'index.html'))) {

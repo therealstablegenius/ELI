@@ -2,11 +2,11 @@
 // with SHA-256 MANIFEST.txt files. Requires no external zip binary or npm packages.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { deflateRawSync } from 'node:zlib'
-import { build } from './build.mjs'
+import { build, WORKER_ONLY_ASSETS } from './build.mjs'
 
 const CRC_TABLE = new Uint32Array(256)
 for (let i = 0; i < 256; i++) {
@@ -165,7 +165,15 @@ export function packageReleases(baseDir) {
     cfEntries.push({ name: rel, data: readFileSync(full), mode: st.mode })
   }
   const publicEntries = walkFiles(join(baseDir, 'public'), 'public')
-  const allCfEntries = [...cfEntries, ...publicEntries]
+  const workerOnlyEntries = []
+  for (const destName of WORKER_ONLY_ASSETS.values()) {
+    const full = join(baseDir, destName)
+    if (existsSync(full)) {
+      const st = statSync(full)
+      workerOnlyEntries.push({ name: destName, data: readFileSync(full), mode: st.mode })
+    }
+  }
+  const allCfEntries = [...cfEntries, ...workerOnlyEntries, ...publicEntries]
   allCfEntries.push({
     name: 'MANIFEST.txt',
     data: buildManifest('ELI-Cloudflare.zip', commit, allCfEntries),
