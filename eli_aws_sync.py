@@ -2,7 +2,9 @@
 
 import argparse, os, uuid, json, hashlib, random, re, time
 from contextlib import contextmanager
-from eli_saas_core import workspace_root, scope, prefix, aws_client, transient, retry_time, MAX_ATTEMPTS
+from eli_saas_core import (
+    workspace_root, scope, cloud_scope, prefix, aws_client, transient, retry_time, MAX_ATTEMPTS,
+)
 from pathlib import Path
 from core.disk_store import atomic, encode
 
@@ -129,8 +131,8 @@ def dispatch(j, client, bucket):
         "[a-f0-9]{32}", j.get("id", "")
     ):
         raise ValueError("Bad job")
-    tenant, project = scope(ROOT / j["name"])
-    if tenant == "local" or (j["tenant_id"], j["project_id"]) != (tenant, project):
+    tenant, project = cloud_scope(ROOT / j["name"])
+    if (j["tenant_id"], j["project_id"]) != (tenant, project):
         raise ValueError("Outbox tenant or project mismatch")
     if j["service"] not in SERVICES:
         raise ValueError("Unknown service")

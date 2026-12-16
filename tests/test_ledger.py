@@ -1,15 +1,32 @@
-import unittest, os, tempfile
-from contextlib import closing
+import io, json, os, sqlite3, tempfile, threading, unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, redirect_stdout
 from unittest.mock import patch
 from pathlib import Path
 import eli_saas_core as ledger
 from core.disk_store import encode
 
 
+class StoreError(Exception):
+    def __init__(self, code):
+        self.response = {"Error": {"Code": code}}
+
+
 class Store:
     def __init__(self):
         self.objects = {}
         self.fail = True
+        self.lock = threading.Lock()
+        self.cas = []
+        self.barrier = None
+        self.interrupt = None
+
+    def get_object(self, Bucket, Key):
+        with self.lock:
+            if Key not in self.objects:
+                raise StoreError("NoSuchKey")
+            data = self.objects[Key]
+            return {"Body": io.BytesIO(data), "ETag": ledger.digest(data)}
 
     def head_object(self, Bucket, Key):
         return (
@@ -23,8 +40,25 @@ class Store:
             raise OSError("interrupted")
         self.objects[key] = f.read()
 
-    def put_object(self, Bucket, Key, Body):
-        self.objects[Key] = Body
+    def put_object(self, Bucket, Key, Body, **conditions):
+        if not Key.endswith("/head.json"):
+            self.objects[Key] = Body
+            return
+        if self.barrier:
+            self.barrier.wait(5)
+        with self.lock:
+            self.cas.append(conditions)
+            if self.interrupt == "before":
+                raise TimeoutError("before head")
+            if self.interrupt == "unsupported":
+                raise TypeError("Conditional write unsupported")
+            expected = ({"IfMatch": ledger.digest(self.objects[Key])}
+                        if Key in self.objects else {"IfNoneMatch": "*"})
+            if conditions != expected:
+                raise StoreError("PreconditionFailed")
+            self.objects[Key] = Body
+            if self.interrupt == "after":
+                raise TimeoutError("after head")
 
 
 class TestLedger(unittest.TestCase):
@@ -65,7 +99,8 @@ class TestLedger(unittest.TestCase):
             self.assertEqual(ledger.drain(folder, store, "bucket", clock=lambda: 129), 0)
             self.assertFalse(store.objects)
             self.assertEqual(ledger.drain(folder, store, "bucket", clock=lambda: 130), 1)
-            self.assertIn("/revisions/1/", list(store.objects)[-1])
+            self.assertIn("/revisions/1/", list(store.objects)[-2])
+            self.assertTrue(list(store.objects)[-1].endswith("/head.json"))
             self.assertEqual(ledger.drain(folder, store, "bucket"), 0)
             self.assertTrue(
                 all(k.startswith("tenants/studio1/projects/") for k in store.objects)
@@ -81,7 +116,7 @@ class TestLedger(unittest.TestCase):
     def test_legacy_table_and_permanent_error(self):
         with tempfile.TemporaryDirectory() as path:
             folder = Path(path) / "beat"
-            with closing(ledger.sqlite3.connect(folder.parent / "ledger.sqlite")) as db:
+            with closing(sqlite3.connect(folder.parent / "ledger.sqlite")) as db:
                 db.execute("""CREATE TABLE pending(id TEXT PRIMARY KEY, tenant TEXT,
                     project TEXT, folder TEXT, revision INTEGER, ref TEXT, status TEXT,
                     attempts INTEGER DEFAULT 0, error TEXT)""")
@@ -105,8 +140,8 @@ class TestLedger(unittest.TestCase):
             data = encode(dict(samples=[], lanes="patterns/" + ledger.digest(b"[]") + ".json",
                                cuts="chop_maps/" + ledger.digest(b"[]") + ".json"))
             ref = "versions/" + ledger.digest(data) + ".json"
-            for rel, body in [(ref, data), (ledger.json.loads(data)["lanes"], b"[]"),
-                              (ledger.json.loads(data)["cuts"], b"[]")]:
+            for rel, body in [(ref, data), (json.loads(data)["lanes"], b"[]"),
+                              (json.loads(data)["cuts"], b"[]")]:
                 (folder / rel).parent.mkdir(parents=True, exist_ok=True)
                 (folder / rel).write_bytes(body)
             ledger.transition(folder, 0, "save", lambda: ref)
@@ -114,7 +149,9 @@ class TestLedger(unittest.TestCase):
             store.fail = False
 
             def publish(**kwargs):
-                with closing(ledger.sqlite3.connect(folder.parent / "ledger.sqlite", timeout=0)) as db:
+                if not kwargs["Key"].endswith("/head.json"):
+                    return
+                with closing(sqlite3.connect(folder.parent / "ledger.sqlite", timeout=0)) as db:
                     db.execute("BEGIN IMMEDIATE")
                     db.rollback()
                 ledger.transition(folder, 1, "save", lambda: ref)
@@ -122,6 +159,179 @@ class TestLedger(unittest.TestCase):
             store.put_object = publish
             self.assertEqual(ledger.drain(folder, store, "bucket"), 1)
             self.assertEqual(ledger.verify_chain(folder), 2)
+
+
+class TestRevisionProtocol(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = patch.dict(os.environ, ELI_TENANT="studio", ELI_HOME=tmp.name, ELI_AWS="0")
+        env.start()
+        self.addCleanup(env.stop)
+        self.folder = ledger.workspace_root() / "Beat"
+        self.other = Path(tmp.name) / "device2" / "Beat"
+        self.store = Store()
+        self.store.fail = False
+        self.base = ledger.prefix(*ledger.scope(self.folder))
+        self.head = self.base + "head.json"
+
+    def save(self, folder, revision):
+        def put(group, body):
+            ref = group + "/" + ledger.digest(body) + ".json"
+            (folder / group).mkdir(parents=True, exist_ok=True)
+            (folder / ref).write_bytes(body)
+            return ref
+
+        data = encode(dict(samples=[], lanes=put("patterns", b"[]"),
+                           cuts=put("chop_maps", b"[]"), title=str(folder.parent)))
+        ref = put("versions", data)
+        return ledger.transition(folder, revision, "save", lambda: ref)[1]
+
+    def sync(self, folder=None, now=100, **kwargs):
+        return ledger.drain(folder or self.folder, self.store, "bucket",
+                            clock=lambda: now, jitter=lambda: 0, **kwargs)
+
+    def test_fast_forward_and_noop(self):
+        first = self.save(self.folder, 0)
+        last = self.save(self.folder, 1)
+        self.assertEqual(self.sync(), 2)
+        self.assertEqual(self.store.cas[0], {"IfNoneMatch": "*"})
+        self.assertIn("IfMatch", self.store.cas[1])
+        self.assertEqual(json.loads(self.store.objects[self.head])["hash"], last)
+        record = self.store.objects[self.base + "records/" + last + ".json"]
+        self.assertEqual(ledger.digest(record), last)
+        self.assertEqual(json.loads(record)["previous"], first)
+        self.assertEqual(json.loads(record)["base_revision"], 1)
+        self.assertEqual(json.loads(record)["schema_version"], 1)
+        self.assertEqual(self.sync(), 0)
+        self.assertEqual(len(self.store.cas), 2)
+
+    def test_hosted_folders_are_not_desktop_cloud_projects(self):
+        self.save(self.other, 0)
+        with patch.dict(os.environ, ELI_TEAM_HOME=str(self.other.parent.parent)):
+            self.assertEqual(ledger.verify_chain(self.other), 1)
+            with self.assertRaisesRegex(ValueError, "Hosted team"):
+                self.sync(self.other)
+        self.assertFalse(self.store.objects)
+
+    def test_remote_ahead_and_explicit_fork(self):
+        self.save(self.other, 0)
+        self.save(self.other, 1)
+        self.sync(self.other)
+        remote = self.store.objects.copy()
+        self.save(self.folder, 0)
+        tip = self.save(self.folder, 1)
+        with self.assertRaises(ledger.Conflict):
+            self.sync()
+        self.assertEqual(self.store.objects, remote)
+        state = ledger.status(self.folder)
+        self.assertEqual(state["head"]["hash"], tip)
+        self.assertEqual(len(state["pending"]), 1)
+        conflict = state["conflicts"][0]
+        self.assertEqual((conflict["revision"], conflict["base_revision"],
+                          conflict["remote_revision"]), (1, 0, 2))
+        with self.assertRaises(ledger.Conflict):
+            self.sync()
+        self.assertEqual(self.sync(fork=True), 2)
+        self.assertEqual(self.sync(fork=True), 0)
+        self.assertEqual(ledger.status(self.folder), state)
+        forkhead = self.base + "forks/" + tip + "/head.json"
+        self.assertEqual(json.loads(self.store.objects[forkhead])["hash"], tip)
+        self.assertEqual(self.store.objects[self.head], remote[self.head])
+        for argv in (["Beat"], ["Beat", "status"]):
+            out = io.StringIO()
+            with redirect_stdout(out), patch.object(ledger, "aws_client") as client:
+                self.assertEqual(ledger.main(argv), 0)
+            client.assert_not_called()
+            self.assertIn('"remote_revision": 2', out.getvalue())
+        different = self.folder.parent / "Other"
+        self.save(different, 0)
+        self.assertEqual(self.sync(different), 1)
+
+    def test_divergent_base_with_same_revision_number(self):
+        self.save(self.folder, 0)
+        self.sync()
+        self.save(self.folder, 1)
+        head = json.loads(self.store.objects[self.head])
+        head["hash"] = "f" * 64
+        self.store.objects[self.head] = encode(head)
+        old = self.store.objects.copy()
+        with self.assertRaises(ledger.Conflict):
+            self.sync()
+        self.assertEqual(self.store.objects, old)
+        self.assertEqual(ledger.status(self.folder)["conflicts"][0]["remote_hash"], "f" * 64)
+
+    def test_interrupted_snapshot_and_lost_ack(self):
+        self.save(self.folder, 0)
+        self.store.interrupt = "before"
+        with self.assertRaises(TimeoutError):
+            self.sync()
+        self.assertNotIn(self.head, self.store.objects)
+        self.assertTrue(any("/revisions/1/" in k for k in self.store.objects))
+        self.assertEqual(self.sync(now=129), 0)
+        self.store.interrupt = "after"
+        with self.assertRaises(TimeoutError):
+            self.sync(now=130)
+        self.assertIn(self.head, self.store.objects)
+        self.assertEqual(self.sync(now=190), 0)
+        self.assertEqual(ledger.status(self.folder)["pending"], [])
+        self.assertEqual(len(self.store.cas), 2)
+
+    def test_two_devices_racing_to_create_head(self):
+        ids = [self.save(folder, 0) for folder in (self.folder, self.other)]
+        self.store.barrier = threading.Barrier(2)
+
+        def race(folder):
+            try:
+                return self.sync(folder)
+            except ledger.Conflict:
+                return 0
+
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(race, [self.folder, self.other]))
+        self.assertEqual(sum(results), 1)
+        self.assertEqual(json.loads(self.store.objects[self.head])["hash"], ids[results.index(1)])
+        loser = [self.folder, self.other][results.index(0)]
+        self.assertEqual(len(ledger.status(loser)["conflicts"]), 1)
+
+    def test_unsupported_conditional_write_fails_closed(self):
+        self.save(self.folder, 0)
+        self.store.interrupt = "unsupported"
+        with self.assertRaises(TypeError):
+            self.sync()
+        self.assertNotIn(self.head, self.store.objects)
+        self.assertEqual(len(self.store.cas), 1)
+        self.assertEqual(ledger.status(self.folder)["pending"][0]["status"], "failed")
+
+    def test_migrate_real_old_record_without_rehashing(self):
+        self.folder.mkdir(parents=True)
+        key = ledger.scope(self.folder)
+        record = encode(dict(tenant_id=key[0], project_id=key[1], revision=1,
+                             previous="GENESIS", action="save", ref="legacy", time_ns=1))
+        op = ledger.digest(record)
+        with closing(sqlite3.connect(self.folder.parent / "ledger.sqlite")) as db, db:
+            db.executescript("""
+                CREATE TABLE history(tenant TEXT,project TEXT,rev INTEGER,previous TEXT,
+                    hash TEXT UNIQUE,record BLOB,PRIMARY KEY(tenant,project,rev));
+                CREATE TABLE pending(id TEXT PRIMARY KEY,tenant TEXT,project TEXT,folder TEXT,
+                    revision INTEGER,ref TEXT,status TEXT,attempts INTEGER DEFAULT 0,error TEXT);
+            """)
+            db.execute("INSERT INTO history VALUES(?,?,1,'GENESIS',?,?)", (*key, op, record))
+            db.execute("INSERT INTO pending VALUES(?,?,?,'Beat',1,'legacy','pending',0,NULL)",
+                       (op, *key))
+        self.assertEqual(ledger.verify_chain(self.folder), 1)
+        self.assertEqual(ledger.status(self.folder)["pending"][0]["base_revision"], 0)
+        self.save(self.folder, 1)
+        self.assertEqual(ledger.verify_chain(self.folder), 2)
+        with closing(ledger.db_for(self.folder)) as db, db:
+            self.assertEqual(db.execute("SELECT previous FROM history WHERE rev=2").fetchone()[0], op)
+            data = json.loads(db.execute("SELECT record FROM history WHERE rev=2").fetchone()[0])
+            data["schema_version"] = 99
+            db.execute("UPDATE history SET record=?,hash=? WHERE rev=2",
+                       (encode(data), ledger.digest(encode(data))))
+        with self.assertRaises(ValueError):
+            self.sync()
+        self.assertEqual(self.store.objects, {})
 
 
 if __name__ == "__main__":
