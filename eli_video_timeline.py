@@ -1,9 +1,10 @@
 """Content-addressed media and a contiguous, ordered 30 fps cut list."""
 
-import tempfile, subprocess, os, hashlib, re, uuid, math, json, threading
+import tempfile, subprocess, os, hashlib, re, uuid, json, threading
 from contextlib import contextmanager
 from pathlib import Path
 from core.axiom0_kernel import check
+from core.timebase import seconds_to_frames
 
 LIMITS = json.loads((Path(__file__).parent / "schema/eli.schema.json").read_text())[
     "limits"
@@ -178,7 +179,7 @@ def validate(clips, root=None):
         check(c.get("duration"), LIMITS["minDuration"], LIMITS["maxDuration"])
         # Source order is arbitrary (including repeats). Output order is not.
         check(c.get("position", frame), frame, frame, True)
-        frame += max(1, math.floor(c["duration"] * FPS + 0.5))
+        frame += max(1, seconds_to_frames(c["duration"], FPS))
         limit = c.get("limit", LIMITS["maxSource"])
         check(limit, LIMITS["minSource"], LIMITS["maxSource"])
         if root is not None:
