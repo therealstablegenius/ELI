@@ -53,6 +53,20 @@ nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4
 @media(max-width:1060px){nav button{font-size:10px}main{margin:0;padding:7px}#banks label{font-size:10px}}
 @media(max-width:910px){nav{display:flex;overflow-x:auto;flex-wrap:nowrap}nav button{flex:none;min-width:62px}#panel>*{margin-bottom:4px}}
 @media(max-height:660px){main{padding:6px;margin:0}article{height:calc(100dvh - 206px)}}
+#plans{width:min(600px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:14px 16px;background:#0d151b;color:#eee;border:1px solid #827762;border-radius:10px;box-shadow:0 15px 36px #000b;font:14px system-ui;user-select:text}
+#plans [hidden]{display:none!important}#plans::backdrop{background:#05080bcc}
+#plans h2{margin:0 auto 0 0;font:900 italic 21px Arial;letter-spacing:-.5px;color:white}#plans h3{margin:0 0 4px;font:700 14px Arial;letter-spacing:.5px;color:#f5d29d}
+#plans p{margin:6px 0;color:#c9d3da}#plans ul{margin:4px 0;padding-left:18px;color:#c9d3da;line-height:1.45}#plans .row{margin:8px 0}
+#plans .close{margin-left:auto;min-width:42px}#plans .compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+#plans .compare section{display:block;margin:0;padding:8px 10px;border:1px solid #3d4650;border-radius:7px;background:#141e25}#plans .compare .pick{border-color:#ffb665}
+#plans fieldset{border:1px solid #3d4650;border-radius:7px;margin:8px 0;padding:6px 8px;display:grid;gap:6px}#plans legend{color:#f5d29d;font:700 12px Arial;letter-spacing:1px;text-transform:uppercase;padding:0 4px}
+#plans .period{display:flex;align-items:center;gap:10px;min-height:46px;padding:4px 8px;border:1px solid #414853;border-radius:7px;background:#1b252d;color:#eee;font-size:14px;cursor:pointer}
+#plans .period:has(input:checked){border-color:#ffb665;background:#2b2a22}#plans .period input{min-height:0;width:20px;height:20px;accent-color:#ff995b;flex:none}
+#plans .period small{display:block;color:#91dfce;font-size:12px}#plans .trial{color:#91dfce}#plans .warn{color:#ffcf8a;border-left:3px solid #ff995b;padding-left:8px}
+#plans .restore{border-top:1px solid #3d4650;margin-top:10px;padding-top:6px}#plans .restore label{color:#c9d3da;font-size:13px}#plans .restore input{flex:1;min-width:0;font:15px monospace;user-select:text}
+#plans .keybox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}#plans code{flex:1;min-width:0;padding:10px;background:#05090c;border:1px solid #5ebda6;border-radius:6px;color:#b3f3de;font:bold 15px monospace;overflow-wrap:anywhere;user-select:all}
+#plans .legal{display:block;border-top:1px solid #3d4650;margin-top:8px;padding-top:4px}#plans .legal p{font-size:12px;color:#9fb0bc;margin:3px 0}#plans .switch{border-top:1px solid #3d4650;margin-top:8px}#plans .on{color:#191717}#plans output{display:block;min-height:1.2em;color:#ffb665}#plans :focus-visible{outline:2px solid #ffb665;outline-offset:2px}
+@media(max-width:560px){#plans{padding:10px}#plans .compare{grid-template-columns:1fr}#plans h2{font-size:18px}}
 </style>
 <main><header><strong>ELI <em>V53</em><small>PRODUCTION STUDIO</small></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
 <nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=blue>
@@ -66,7 +80,7 @@ nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4
 <div id=deck><div id=banks><select id=trk aria-label="Active track" onchange="choose(+this.value)"></select><button onclick="switchTo(11)">Tracks</button><label>HIT <b id=velnum></b><input id=vel aria-label="Pad velocity" type=range min=1 max=127 oninput="velocity=+this.value;$('velnum').textContent=velocity"></label><label>MASTER <b id=levelnum></b><input id=level aria-label="Master boost" type=range min=-24 max=12 oninput="master=+this.value;$('levelnum').textContent=master+' dB';syncEngine()"></label></div><div id=pads></div></div></section>
 <footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span>HOWARD RICE MEDIA　/　01</span></footer>
 <input hidden type=file id=picker></main>
-<script src="assets/fflate.js"></script><script type="text/plain" id=processor>
+<script type="text/plain" id=processor>
 // 480 PPQN. Swing positions are rounded to a 96 PPQN lattice.
 // Standalone mirror of schema/eli.schema.json (tests/contracts.cjs).
 // prettier-ignore
@@ -399,6 +413,38 @@ const $ = (id) => document.getElementById(id),
   ],
   kits = ["Warehouse", "Dust", "Chrome", "Sub"],
   keys = "zxcvasdfqwer1234";
+// Lazy scripts under assets/. eliAsset maps a plain name to the URL the cloud build published (window.__ELI_ASSETS__,
+// injected by cloudflare/build.mjs); opened locally it is just assets/<name>.
+function eliAsset(name) {
+  let path = "assets/" + String(name).replace(/^assets\//, ""), map = window.__ELI_ASSETS__;
+  return (map && (map[path] || map[path.slice(7)])) || path;
+}
+const scriptLoads = {};
+function loadScript(url) {
+  return (scriptLoads[url] ||= new Promise((resolve, reject) => {
+    let s = document.createElement("script");
+    s.src = url;
+    s.onload = () => resolve();
+    s.onerror = () => { delete scriptLoads[url]; s.remove(); reject(Error("Could not load " + url.split("/").pop() + " • check the connection")); };
+    document.head.append(s);
+  }));
+}
+const loadAsset = (name) => loadScript(eliAsset(name));
+// The one host object handed to lazily loaded modules: module.mount(container, eliHost). Safe to call at any time.
+const eliHost = Object.freeze({
+  cloud: () => !!document.querySelector("meta[name=eli-cloud]"),
+  entitled: () => { try { return allow64 } catch { return false } },
+  customer: () => { try { return !!studioPlan?.customer } catch { return false } },
+  plan: () => { try { return studioPlan ? structuredClone(studioPlan) : null } catch { return null } },
+  openPlans: () => openPlans(),
+  say: (text) => say(String(text)),
+  snapshot: () => snapshot(),
+  openProject: (d) => openProject(d),
+  download: (data, name) => download(data, name),
+  markSaved: () => { dirty = false },
+  asset: eliAsset,
+  load: loadAsset,
+});
 let ctx,
   voices = new Set(),
   sounds = [],
@@ -973,6 +1019,7 @@ function render() {
       row(
         btn("Portable copy", "disk('portable')"),
         btn("Open file", "file('project')"),
+        ...(document.querySelector('meta[name=eli-cloud]') ? [btn("Cloud","openCloud()")] : []),
       ) +
       (local
         ? row(
@@ -1340,6 +1387,7 @@ function file(kind) {
   let f = $("picker");
   f.value = "";
   f.accept = kind === "project" ? ".pulse,.json" : kind==="kit"?"audio/*,.zip":"audio/*";
+  if (kind === "kit") loadFflate().catch(() => {});
   f.multiple = kind === "kit";
   f.onchange = async () => {
     try {
@@ -1531,7 +1579,7 @@ function encode(b) {
   return btoa(s);
 }
 let cache = new WeakMap();
-function snapshot() {
+function snapshot(audioRef) {
   init();
   let ids = [
       ...new Set(
@@ -1572,6 +1620,7 @@ function snapshot() {
     raw,
     samples: ids.map((id) => {
       let b = pool[id];
+      if (audioRef) return audioRef(b);
       if (!cache.has(b)) cache.set(b, encode(b));
       return cache.get(b);
     }),
@@ -1593,7 +1642,7 @@ async function save(auto = false) {
       let result = await api("save", { state, name: projectName, auto,expected:revision }); revision=result.revision;
       say("Saved • " + result.path);
       dirty = false;
-    } else {await libraryIO("beat:"+projectName,state);say("Saved in this browser • "+projectName);dirty=false}
+    } else {await libraryIO("beat:"+projectName,{...state,cloudBase});say("Saved in this browser • "+projectName);dirty=false}
   } catch (e) {
     say("Save failed • " + e.message);
   }
@@ -1601,7 +1650,7 @@ async function save(auto = false) {
 async function openProject(d) {
   validateImport(d);
   const settings=d.mixer
-  if((d.banks.length>16||settings?.limit===64)&&!allow64)throw Error("64-track project requires Studio")
+  if((d.banks.length>16||settings?.limit===64)&&!allow64){if(cloudMode&&studioPlan)setTimeout(()=>openPlans());throw Error(cloudMode&&studioPlan?"64-track project requires Studio • choose a plan to open it":"64-track project requires Studio")}
   if(settings){
     if(![16,64].includes(settings.limit)||settings.limit<d.banks.length||settings.strips.length!==64||settings.notes.length!==16)throw Error('Invalid mixer')
     let num=(x,l,h)=>{if(!Number.isInteger(x)||x<l||x>h)throw Error("Mixer value out of range")}
@@ -1639,6 +1688,7 @@ async function openProject(d) {
     ),
   );
   stop();
+  cloudBase = null;
   pool = buffers;
   if(settings)({limit,master,velocity,strips,notes,inChannel,fixed}=settings)
   else {limit=16;strips=range(64).map(trackDefaults);notes=range(16).map(i=>36+i)}
@@ -1678,6 +1728,7 @@ async function disk(action) {
     if (action === "name") {
       let v = prompt("Project folder name", projectName);
       if (v && /^[A-Za-z0-9 _-]{1,60}$/.test(v)) {
+        if (v !== projectName) cloudBase=null;
         projectName = v;revision=0;
         dirty = false;
       }
@@ -1695,9 +1746,10 @@ async function disk(action) {
     }
     if (action === "suggest") {
       say("Asking local Ollama…");
-      proposal = await api("suggest", { name: projectName });
+      const answer = await api("suggest", { name: projectName });
+      proposal = { threshold: answer.threshold, gap: answer.gap };
       say(
-        "Suggested sensitivity " +
+        (answer.fallback ? "Local defaults: sensitivity " : "Suggested sensitivity ") +
           proposal.threshold +
           "%, gap " +
           proposal.gap +
@@ -2107,7 +2159,49 @@ async function libraryIO(key,value){
  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("ELI-studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("library");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
  try{return await new Promise((resolve,reject)=>{const tx=db.transaction("library",value===undefined?"readonly":"readwrite"),s=tx.objectStore("library"),q=value===undefined?s.get(key):s.put(value,key);tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)})}finally{db.close()}
 }
-async function recallBrowser(){try{init();let data=await libraryIO("beat:"+projectName);if(!data)throw Error("No saved beat named "+projectName);await openProject(data);say("Recalled "+projectName)}catch(e){say(e.message)}}
+async function recallBrowser(){try{
+ init()
+ const data=await libraryIO("beat:"+projectName)
+ if(!data)throw Error("No saved beat named "+projectName)
+ const link=data.cloudToken&&await libraryIO('cloud:'+data.cloudToken)
+ await openProject(data)
+ cloudBase=link||data.cloudBase||null
+ say("Recalled "+projectName)
+}catch(e){say(e.message)}}
+let cloudBase=null
+async function openCloud(){
+ if(!document.querySelector('meta[name=eli-cloud]'))return
+ try{
+  await loadAsset('cloud.js')
+  const dialog=document.createElement('dialog')
+  document.body.append(dialog)
+  dialog.onclose=()=>{window.ELICloud.unmount();dialog.remove()}
+  window.ELICloud.mount(dialog,{
+   ...eliHost,
+   async exportPortable(prepare){
+    const title=projectName, base=cloudBase, state=snapshot(b=>b)
+    const {data,blob,hash}=await prepare(state,{wav,encode,clamp})
+    const token=crypto.randomUUID()
+    await libraryIO('beat:'+title,{...data,cloudBase:base,cloudToken:token})
+    return {title,blob,hash,revision,base,async commit(link){
+     if(projectName===title&&cloudBase===base){
+      cloudBase=link
+      await libraryIO('cloud:'+token,link)
+     }
+    }}
+   },
+   async importPortable(bytes,title,link){
+    const data=JSON.parse(new TextDecoder().decode(bytes))
+    if(await libraryIO('beat:'+title)) title=title.slice(0,50)+' '+crypto.randomUUID().slice(0,8)
+    await openProject(data)
+    projectName=title;cloudBase=link
+    await libraryIO('beat:'+title,{...data,cloudBase})
+    render()
+   }
+  })
+  dialog.showModal()
+ }catch(e){say('Cloud unavailable • '+e.message)}
+}
 async function browserClip(file,ext){
  if(!/^(mp4|m4v|mov|mkv|webm)$/.test(ext))throw Error("Use MP4 or WebM")
  const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),x=>x.toString(16).padStart(2,"0")).join("")+"."+ext
@@ -2217,14 +2311,27 @@ async function selectVideo(i) {
   render();
   try {
     say("Making proxy…");
-    let r = !local?new Response(await libraryIO(clips[i].key)):await fetch("/proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: projectName, key: clips[i].key }),
-    });
-    if (!r.ok) throw Error(await r.text());
-    if (proxyURL) URL.revokeObjectURL(proxyURL);
-    proxyURL = URL.createObjectURL(await r.blob());
+    // Desktop: stream the proxy with Range requests when the server offers GET /proxy/<project>/<key>.
+    // Otherwise (older server, or the cloud build) fall back to downloading the whole proxy as a blob.
+    let url = "";
+    if (local)
+      try {
+        let u = "/proxy/" + encodeURIComponent(projectName) + "/" + encodeURIComponent(clips[i].key),
+          t = await fetch(u, { headers: { Range: "bytes=0-0" } });
+        if (t.ok && /^video\//.test(t.headers.get("Content-Type") || "")) url = u;
+        await t.body?.cancel();
+      } catch {}
+    if (!url) {
+      let r = !local?new Response(await libraryIO(clips[i].key)):await fetch("/proxy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: projectName, key: clips[i].key }),
+      });
+      if (!r.ok) throw Error(await r.text());
+      url = URL.createObjectURL(await r.blob());
+    }
+    if (proxyURL?.startsWith("blob:")) URL.revokeObjectURL(proxyURL);
+    proxyURL = url;
     if ($("screen")) {
       $("screen").src = proxyURL;
       $("screen").currentTime = clips[i].start;
@@ -2293,7 +2400,7 @@ const escapeLabel=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const audible=b=>!strips[b].mute&&(!strips.slice(0,limit).some(t=>t.solo)||strips[b].solo)
 function mixPad(p,b){let t=strips[b];return {...p,gain:p.gain*t.volume/100,pan:clamp(p.pan+t.pan,-100,100),group:p.group?p.group+8*b:0,mute:p.mute||!audible(b)}}
 function upgrade(){
- if(!allow64){if(cloudMode)checkout();else say('The Studio plan unlocks 64 tracks');return}
+ if(!allow64){if(cloudMode)openPlans();else say('The Studio plan unlocks 64 tracks');return}
  limit=64;render();touchUpdate();say('64 tracks enabled for this project')
 }
 function renameTrack(){let v=prompt('Track name',strips[bank].name);if(v?.trim()){strips[bank].name=v.trim().slice(0,20);render()}}
@@ -2307,7 +2414,14 @@ function tracksView(){
 function matrixStep(b,s){init();if(!banks[b])createTrack(b);let a=lanes[b][pattern][selected],j=16*bar+s;a[j]=a[j]?0:velocity;render();touchUpdate()}
 function createTrack(b){banks[b]=structuredClone(banks[0]);lanes[b]=range(8).map(()=>range(16).map(()=>Array(128).fill(0)))}
 function chooseTrack(x){if(x>=limit)return upgrade();choose(x)}
-function skin(i){document.body.style.setProperty('--skin','url("assets/panel'+i+'.webp")');try{localStorage.eliSkin=i}catch{}}
+// Every asset URL is a complete literal here so cloudflare/build.mjs can rewrite it. Only the active skin is fetched.
+const ASSETS={fflate:'assets/fflate.js',panels:['assets/panel0.webp','assets/panel1.webp','assets/panel2.webp','assets/panel3.webp']}
+function skin(i){i=ASSETS.panels[i]?i:0;document.body.style.setProperty('--skin','url("'+ASSETS.panels[i]+'")');try{localStorage.eliSkin=i}catch{}}
+function loadFflate(){
+ // ZIP support loads on first use so it stays out of the first paint. A failed load can be retried.
+ if(window.fflate)return Promise.resolve(window.fflate)
+ return loadScript(ASSETS.fflate).then(()=>{if(!window.fflate)throw Error();return window.fflate}).catch(()=>{throw Error('ZIP support could not load • check the connection or import the audio files directly')})
+}
 function midiSend(b,i,v){
  if(!sendNotes||!output||!audible(b)||banks[b]?.[i]?.mute)return
  let t=strips[b],ch=t.channel-1,n=clamp(notes[i]+t.transpose,0,127)
@@ -2337,7 +2451,7 @@ async function kitFiles(files){
  let b=bank,decoded=[],size=0
  if(files.length===1&&/\.zip$/i.test(files[0].name)){
  if(files[0].size>67108864)throw Error('ZIP exceeds 64 MiB')
- const entries=fflate.unzipSync(new Uint8Array(await files[0].arrayBuffer()),{filter:f=>{if(!/\.(wav|mp3|flac|ogg|m4a|aif|aiff)$/i.test(f.name)||f.name.includes('__MACOSX'))return false;size+=f.originalSize;if(size>100663296)throw Error('Expanded kit exceeds 96 MiB');return true}})
+ const entries=(await loadFflate()).unzipSync(new Uint8Array(await files[0].arrayBuffer()),{filter:f=>{if(!/\.(wav|mp3|flac|ogg|m4a|aif|aiff)$/i.test(f.name)||f.name.includes('__MACOSX'))return false;size+=f.originalSize;if(size>100663296)throw Error('Expanded kit exceeds 96 MiB');return true}})
  files=Object.entries(entries).map(([name,a])=>new File([a],name.split('/').pop())).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))
  }
  if(!files.length)throw Error('No audio files found')
@@ -2368,11 +2482,192 @@ function midiExport(){
  track(events)}
  download(new Blob([new Uint8Array([77,84,104,100,0,0,0,6,0,1,...word(chunks.length),1,224]),...chunks]),'ELI.mid')
 }
-async function checkout(portal=false){try{if(!portal&&!confirm('Continue to Stripe to review the 64-track subscription? Save your beat before leaving.'))return;let r=await fetch(portal?'/api/portal':'/api/checkout' ,{method:'POST'});if(!r.ok)throw Error('Checkout is not enabled yet');location.href=(await r.json()).url}catch(e){say(e.message)}}
+// Studio billing (cloud build only). Server text is always inserted with textContent, never innerHTML.
+let studioPlan=null,plansBox=null,plansOpener=null,studioReady=null
+const STUDIO_FREE=['16 tracks, each with 16 pads and its own kit','Sampling, chop, vocals, video and Blueback','MIDI, WAV and video export • browser saves'],
+ STUDIO_PLUS=['64 tracks on four pages of 16','Own kit, level, pan, mute, solo, channel and gate on every track','Save and reopen 64-track projects • 64-track MIDI export']
+function studioEl(tag,props={},...kids){let e=document.createElement(tag);for(let [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v)}for(let k of kids.flat())if(k!=null&&k!==false)e.append(k instanceof Node?k:document.createTextNode(String(k)));return e}
+function studioMoney(amount,currency,perMonth=false){
+ let code=String(currency||'usd').toUpperCase(),f
+ try{f=new Intl.NumberFormat(undefined,{style:'currency',currency:code})}catch{return (amount/100).toFixed(2)+' '+code}
+ let digits=f.resolvedOptions().maximumFractionDigits,value=amount/10**digits
+ if(!perMonth&&Number.isInteger(value))f=new Intl.NumberFormat(undefined,{style:'currency',currency:code,minimumFractionDigits:0,maximumFractionDigits:0})
+ return f.format(value)
+}
+const studioDate=s=>s?new Intl.DateTimeFormat(undefined,{dateStyle:'medium'}).format(new Date(s*1000)):'',
+ studioName={month:'Monthly',year:'Yearly',lifetime:'Lifetime'}
+function studioApply(d,touch=false){
+ studioPlan=d&&d.ready?d:null
+ allow64=!!studioPlan&&d.tracks===64&&!d.past_due
+ if(allow64&&limit===16){limit=64;if(touch)touchUpdate()}
+ render()
+ let b=$('studioBtn')
+ if(studioPlan&&!b){b=studioEl('button',{id:'studioBtn',type:'button',onclick:()=>openPlans()});document.querySelector('header').append(b)}
+ if(b){b.hidden=!studioPlan;b.textContent=studioPlan?.customer?'Billing':'Plans'}
+}
+async function studioPost(path,body){
+ let r=await fetch(path,{method:'POST',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined}),d={}
+ try{d=await r.json()}catch{}
+ return [r,d]
+}
+async function checkout(choice){
+ // checkout(true) opens the Stripe billing portal; checkout('month'|'year'|'lifetime') starts Stripe Checkout.
+ const portal=choice===true,note=t=>{if($('studioNote'))$('studioNote').textContent=t;else say(t)}
+ if(!studioPlan&&!portal){say('Checkout is not enabled yet');return}
+ try{
+  note(portal?'Opening Billing…':'Opening secure checkout…')
+  let [r,d]=await studioPost(portal?'/api/portal':'/api/checkout',portal?null:{plan:choice||'month'})
+  if(r.ok&&typeof d.url==='string'&&/^https:\/\//.test(d.url)){location.href=d.url;return}
+  if(r.status===409){note(d.portal?'You already have a Studio subscription. Open Billing to manage it.':'This browser already has Studio. Use Billing to manage it.');if(d.portal)studioBillingAction();await entitlement();return}
+  if(r.status===400)throw Error('That plan is not available right now. Choose another option.')
+  if(r.status===404)throw Error('No Studio purchase is linked to this browser. Use a restore key.')
+  if(r.status===503)throw Error(d.error==='Billing disabled'?'Checkout is not enabled yet':'Billing is temporarily unavailable. Try again in a few minutes.')
+  throw Error(portal?'Billing could not be opened. Try again.':'Checkout could not be started. Try again.')
+ }catch(e){note(e.message==='Failed to fetch'?'You appear to be offline. Try again when connected.':e.message)}
+}
 async function entitlement(){
  if(!document.querySelector('meta[name=eli-cloud]'))return
  cloudMode=true;allow64=false
- try{const res=await fetch('/api/plan');let d=await res.json();if(d.customer){let button=document.createElement('button');button.textContent='Billing';button.onclick=()=>checkout(true);document.querySelector('header').append(button)}allow64=d.tracks===64;if(allow64)limit=64;render()}catch{}
+ // Strip ?studio=welcome before any await so a reload never shows the welcome again.
+ let u=new URL(location.href),welcome=u.searchParams.get('studio')==='welcome'
+ if(welcome){u.searchParams.delete('studio');window.history.replaceState(window.history.state,'',u.pathname+u.search+u.hash)}
+ try{const res=await fetch('/api/plan',{cache:'no-store'});if(!res.ok)throw Error();studioApply(await res.json())}catch{studioApply(null)}
+ if(studioPlan&&welcome)openPlans('welcome')
+}
+function openPlans(mode){
+ if(!studioPlan){say('Checkout is not enabled yet');return}
+ if(!plansBox){
+  plansBox=studioEl('dialog',{id:'plans','aria-labelledby':'plansTitle'})
+  plansBox.addEventListener('keydown',e=>{
+   e.stopPropagation()
+   if(e.key!=='Tab')return
+   let f=[...plansBox.querySelectorAll('button,input,a[href],[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled&&x.offsetParent)
+   if(!f.length)return
+   if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();f.at(-1).focus()}
+   else if(!e.shiftKey&&document.activeElement===f.at(-1)){e.preventDefault();f[0].focus()}
+  })
+  plansBox.addEventListener('close',()=>{plansOpener?.focus?.();plansOpener=null})
+  plansBox.addEventListener('click',e=>{e.stopPropagation();let r=plansBox.getBoundingClientRect();if(e.target===plansBox&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))plansBox.close()})
+  plansBox.addEventListener('change',e=>e.stopPropagation())
+  document.body.append(plansBox)
+ }
+ if(!plansBox.open)plansOpener=document.activeElement
+ studioView(mode)
+ if(!plansBox.open)plansBox.showModal()
+ ;(plansBox.querySelector('[autofocus]')||plansBox.querySelector('button'))?.focus()
+}
+function studioView(mode){
+ const d=studioPlan,plans=(d.plans||[]).filter(p=>p&&['month','year','lifetime'].includes(p.id)&&Number.isFinite(p.amount)),by=Object.fromEntries(plans.map(p=>[p.id,p]))
+ let head=studioEl('div',{class:'row'},studioEl('h2',{id:'plansTitle'},mode==='welcome'?'Welcome to ELI Studio':d.customer?'Your ELI Studio plan':'ELI Studio plans'),studioEl('button',{type:'button',class:'close','aria-label':'Close plans',onclick:()=>plansBox.close()},'✕'))
+ let body=[head]
+ if(mode==='welcome'){
+  let key=studioEl('code',{id:'studioKey'},'Loading your restore key…')
+  body.push(studioEl('p',{},d.tracks===64?'64 tracks are unlocked in this browser.':'Your purchase is being confirmed. Reopen Plans in a moment if 64 tracks are not unlocked yet.'),
+   studioEl('p',{class:'warn'},'Save this key. It unlocks Studio on another browser or after clearing cookies.'),
+   studioEl('div',{class:'keybox'},key,studioCopyButton(key)))
+  studioShowKey(key)
+  body.push(studioEl('div',{class:'row'},studioEl('button',{type:'button',class:'on',autofocus:true,onclick:()=>plansBox.close()},'Start making beats')))
+ }else{
+  if(d.customer)body.push(studioAccount(d))
+  if(!(d.customer&&d.active)&&!d.past_due){
+   if(!d.customer)body.push(studioEl('div',{class:'compare'},
+    studioEl('section',{'aria-label':'Free plan'},studioEl('h3',{},'Free • 16 tracks'),studioEl('ul',{},STUDIO_FREE.map(x=>studioEl('li',{},x))),studioEl('p',{},'Free forever')),
+    studioEl('section',{'aria-label':'Studio plan',class:'pick'},studioEl('h3',{},'Studio • 64 tracks'),studioEl('ul',{},['Everything in Free',...STUDIO_PLUS].map(x=>studioEl('li',{},x))))))
+   if(plans.length)body.push(studioPicker(d,plans,by))
+   else body.push(studioEl('p',{},'Studio checkout is not available right now.'))
+   body.push(studioRestore())
+  }
+ }
+ body.push(studioEl('output',{id:'studioNote',role:'status','aria-live':'polite'}),studioFooter(d))
+ plansBox.replaceChildren(...body)
+}
+function studioAccount(d){
+ let lines=[],box=studioEl('div',{class:'account'})
+ let state=d.active?'Studio • '+(studioName[d.plan]||'Active')+' • 64 tracks':d.past_due?'Studio • payment needed':'Free • 16 tracks'
+ lines.push(studioEl('h3',{},state))
+ if(d.past_due)lines.push(studioEl('p',{class:'warn',role:'alert'},'Your last payment did not go through. Open Billing to update your card.'))
+ if(d.active&&d.plan==='lifetime')lines.push(studioEl('p',{},'Lifetime access • nothing renews'))
+ else if(d.active&&d.trialing)lines.push(studioEl('p',{},'Free trial'+(d.renews?' until '+studioDate(d.renews)+(d.cancel_at_period_end?'':' • then '+(studioName[d.plan]||'').toLowerCase()+' billing starts'):'')))
+ if(d.active&&d.plan!=='lifetime'&&d.renews&&!d.trialing&&!d.cancel_at_period_end)lines.push(studioEl('p',{},'Renews '+studioDate(d.renews)))
+ if(d.cancel_at_period_end&&d.renews)lines.push(studioEl('p',{class:'warn'},'Cancels on '+studioDate(d.renews)+'. Studio stays active until then. Turn renewal back on in Billing.'))
+ if(!d.active&&!d.past_due)lines.push(studioEl('p',{},'No active Studio plan is linked to this browser.'))
+ if(d.duplicate)lines.push(studioEl('p',{class:'warn',role:'alert'},'More than one Studio subscription is active for you. Open Billing and cancel the extra one so you are not charged twice.'))
+ let key=studioEl('code',{id:'studioKey',hidden:true})
+ lines.push(studioEl('div',{class:'row'},
+  studioEl('button',{type:'button',class:d.past_due||d.duplicate?'on':'',autofocus:true,onclick:()=>checkout(true)},'Billing'),
+  studioEl('button',{type:'button',onclick:e=>{key.hidden=false;e.target.disabled=true;key.parentElement.hidden=false;studioShowKey(key)}},'Show restore key'),
+  studioEl('button',{type:'button',onclick:()=>studioSignOut()},'Sign out')),
+  studioEl('div',{class:'keybox',hidden:true},key,studioCopyButton(key)))
+ let life=(d.plans||[]).find(p=>p?.id==='lifetime'&&Number.isFinite(p.amount))
+ if(d.active&&(d.plan==='month'||d.plan==='year')&&life)lines.push(studioEl('div',{class:'switch'},
+  studioEl('p',{},'Lifetime Studio is '+studioMoney(life.amount,life.currency)+' once. Your subscription will not renew after this purchase. You keep Studio for the time already paid; that period is not refunded.'),
+  studioEl('div',{class:'row'},studioEl('button',{type:'button',onclick:()=>checkout('lifetime')},'Switch to Lifetime'))))
+ box.append(...lines);return box
+}
+function studioBillingAction(){
+ if(!$('studioNote')||$('studioAction'))return
+ $('studioNote').after(studioEl('div',{class:'row',id:'studioAction'},studioEl('button',{type:'button',class:'on',onclick:()=>checkout(true)},'Billing')))
+}
+function studioFooter(d){
+ let f=studioEl('footer',{class:'legal'},studioEl('p',{},'Secure payment by Stripe. Cancel anytime in Billing.'))
+ let terms=typeof d.terms_url==='string'&&/^https:\/\/[^\s"<>]+$/.test(d.terms_url)?d.terms_url:'',mail=typeof d.support_email==='string'&&/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(d.support_email)?d.support_email:''
+ if(terms||mail)f.append(studioEl('p',{},terms?studioEl('a',{href:terms,target:'_blank',rel:'noopener'},'Terms'):null,terms&&mail?' • ':null,mail?'Need help? ':null,mail?studioEl('a',{href:'mailto:'+mail},mail):null))
+ return f
+}
+function studioPicker(d,plans,by){
+ let wrap=studioEl('fieldset',{class:'periods'},studioEl('legend',{},'Choose how to pay')),chosen=by.year?'year':plans[0].id
+ let trial=studioEl('p',{class:'trial'}),go=studioEl('button',{type:'button',class:'on'})
+ const saving=by.month&&by.year&&by.month.currency===by.year.currency?1-by.year.amount/(12*by.month.amount):0
+ const sync=()=>{trial.hidden=!(d.trial_days>0&&chosen!=='lifetime');trial.textContent='Starts with a '+d.trial_days+'-day free trial. Cancel any time before it ends in Billing.';go.textContent=chosen==='lifetime'?'Buy lifetime Studio':d.trial_days>0?'Start free trial':'Continue to checkout'}
+ for(let p of plans){
+  let price=studioMoney(p.amount,p.currency),detail=p.id==='month'?price+' per month':p.id==='year'?price+' per year':price+' once'
+  let extra=p.id==='year'?[studioMoney(Math.round(p.amount/12),p.currency,true)+' per month',saving>=.01?'save '+Math.floor(saving*100)+'%':null].filter(Boolean).join(' • '):p.id==='lifetime'?'No renewals • Studio forever':'Cancel any time'
+  let input=studioEl('input',{type:'radio',name:'studioPeriod',value:p.id,checked:p.id===chosen,onchange:()=>{chosen=p.id;sync()}})
+  wrap.append(studioEl('label',{class:'period'},input,studioEl('span',{},studioEl('b',{},studioName[p.id]),' ',detail,studioEl('small',{},extra))))
+ }
+ go.onclick=()=>checkout(chosen)
+ sync()
+ return studioEl('div',{},wrap,trial,studioEl('p',{},'Save your beat first. Checkout opens Stripe in this tab and returns here.'),studioEl('div',{class:'row'},go))
+}
+function studioRestore(){
+ let input=studioEl('input',{id:'restoreKey',type:'text',autocomplete:'off',autocapitalize:'characters',spellcheck:'false',placeholder:'ELI-…',maxlength:'200'})
+ let form=studioEl('form',{class:'restore',onsubmit:e=>{e.preventDefault();restoreStudio(input.value)}},
+  studioEl('label',{for:'restoreKey'},'Already paid? Enter your restore key'),
+  studioEl('div',{class:'row'},input,studioEl('button',{type:'submit'},'Restore')))
+ return form
+}
+async function restoreStudio(key){
+ const note=t=>{if($('studioNote'))$('studioNote').textContent=t;else say(t)}
+ key=String(key||'').trim()
+ if(!key){note('Enter the restore key from your welcome screen.');return}
+ try{
+  note('Checking your key…')
+  let [r,d]=await studioPost('/api/restore',{key})
+  if(!r.ok||!d.ready)throw Error(r.status===403?'That restore key was not recognised':r.status===503?'Billing is temporarily unavailable. Try again in a few minutes.':'Restore failed. Try again.')
+  studioApply(d,true)
+  if(plansBox?.open)studioView()
+  let t=d.tracks===64&&!d.past_due?'Studio restored • 64 tracks unlocked':'Key accepted • no active Studio plan on this account'
+  note(t);say(t)
+ }catch(e){note(e.message==='Failed to fetch'?'You appear to be offline. Try again when connected.':e.message)}
+}
+async function studioShowKey(target){
+ try{let [r,d]=await studioPost('/api/key');if(!r.ok||typeof d.key!=='string')throw Error();target.textContent=d.key}
+ catch{target.textContent='Your key could not be loaded. Open Plans → Show restore key later.'}
+}
+function studioCopyButton(source){
+ return studioEl('button',{type:'button','aria-label':'Copy restore key',onclick:async e=>{
+  let text=source.textContent,b=e.currentTarget
+  if(!/^ELI-/i.test(text))return
+  try{await navigator.clipboard.writeText(text)}catch{let r=document.createRange();r.selectNodeContents(source);getSelection().removeAllRanges();getSelection().addRange(r);try{document.execCommand('copy')}catch{}}
+  b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}},'Copy')
+}
+async function studioSignOut(){
+ try{let [r]=await studioPost('/api/signout');if(!r.ok)throw Error()}catch{if($('studioNote'))$('studioNote').textContent='Sign out failed. Try again.';return}
+ let wide=limit===64&&banks.length>16
+ if(!wide)limit=16
+ plansBox?.close()
+ await entitlement()
+ say(wide?'Signed out • save now; 64-track projects need Studio to reopen':'Signed out • this browser is on the Free plan')
 }
 function stretch(factor) {
   let p = pads[selected],
@@ -2432,5 +2727,5 @@ function disconnectBB(){clearInterval(linkTimer);$('statusBB').textContent='Loca
 async function linkBB(){disconnectBB();if(!local)return say('Start main.py to link a headend')
 async function poll(){try{let d=await api('blueback',{name:projectName});$('statusBB').textContent='HEADEND • '+d.state+'　PGM '+d.program+'　PVW '+d.preview+'\n'+d.sources.join('  /  ')}catch(e){disconnectBB();$('statusBB').textContent='Headend unavailable • local switching active';return false}return true}if(await poll())linkTimer=setInterval(poll,3000)}
 
-try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();entitlement();
+try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();studioReady=entitlement();
 </script></html>
