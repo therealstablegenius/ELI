@@ -6,10 +6,13 @@
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
 <title>ELI Video</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
+  /* JetBrains Mono (SIL OFL 1.1, see assets/fonts/JetBrainsMono-OFL-LICENSE.txt), served from this site: no third-party requests. */
+  @font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400;font-display:swap;src:url("assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2")}
+  @font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:500;font-display:swap;src:url("assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2")}
+  @font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:700;font-display:swap;src:url("assets/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2")}
+  @font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:800;font-display:swap;src:url("assets/fonts/jetbrains-mono-latin-800-normal.woff2") format("woff2")}
+
   :root{
     --bg:#050607; --panel:#0b0d0f; --panel2:#101317; --line:#232a30; --line2:#333c44;
     --ink:#e9eef1; --dim:#8d99a3; --faint:#5b666f;
@@ -522,13 +525,17 @@ var wheels={lift:{x:0,y:0},gamma:{x:0,y:0},gain:{x:0,y:0}};
 var S={source:"ref",time:8,dur:60,playing:false,rate:1,fps:24,inP:null,outP:null,cuts:[],
        bypass:false,split:false,loop:false,scope:"wave",bank:1,fileName:null,look:"Neutral",shuttle:0};
 var video=document.createElement("video");video.playsInline=true;video.crossOrigin="anonymous";
-var imgEl=null;
+var imgEl=null,mediaURL=null;
 
 /* ============ command bus ============ */
 var busLines=[];
-function tc(t){t=Math.max(0,t||0);var f=S.fps,fr=Math.floor((t%1)*f),s=Math.floor(t);
-  function p(n){return String(n).padStart(2,"0")}
+// Non-drop-frame timecode counts whole frames at the nominal rate (24 for 23.976, 30 for 29.97),
+// so convert seconds to a frame number first, then the frame number to HH:MM:SS:FF.
+function frames(t){return Math.round(Math.max(0,t||0)*S.fps)}
+function tcFrames(n){var b=Math.round(S.fps),fr=n%b,s=Math.floor(n/b);
+  function p(x){return String(x).padStart(2,"0")}
   return p(Math.floor(s/3600))+":"+p(Math.floor(s/60)%60)+":"+p(s%60)+":"+p(fr)}
+function tc(t){return tcFrames(Math.floor(Math.max(0,t||0)*S.fps+1e-6))}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function emit(cmd,val,amber){
@@ -795,7 +802,10 @@ $("srcChart").onclick=function(){setSource("chart","COLOR CHART · BARS / SKIN /
 $("loadBtn").onclick=function(){$("fileIn").click()};
 $("fileIn").onchange=function(e){
   var f=e.target.files[0];if(!f)return;
-  S.fileName=f.name;var url=URL.createObjectURL(f);
+  S.fileName=f.name;
+  // Release the previous clip or still so repeated loads don't pile up in memory.
+  if(mediaURL)URL.revokeObjectURL(mediaURL);
+  var url=mediaURL=URL.createObjectURL(f);
   if(f.type.indexOf("image")===0){
     imgEl=new Image();imgEl.onload=function(){setSource("image","LOCAL STILL · "+f.name.toUpperCase());
       emit("MEDIA_LOAD",f.name);toast("Still loaded — grade it, then export the .cube")};
@@ -1370,7 +1380,8 @@ function transform(c){ /* JS mirror of the shader's color math (spatial film eff
     var A=.299+.701*co+.168*si,B=.587-.587*co+.330*si,C=.114-.114*co-.497*si,
         D=.299-.299*co-.328*si,E=.587+.413*co+.035*si,F=.114-.114*co+.292*si,
         G=.299-.3*co+1.25*si,H=.587-.588*co-1.05*si,I=.114+.886*co-.203*si;
-    c=[c[0]*A+c[1]*D+c[2]*G,c[0]*B+c[1]*E+c[2]*H,c[0]*C+c[1]*F+c[2]*I];
+    // Same as the shader's c*mat3(...): GLSL fills mat3 by columns, so row-vector times matrix is (A,B,C),(D,E,F),(G,H,I).
+    c=[c[0]*A+c[1]*B+c[2]*C,c[0]*D+c[1]*E+c[2]*F,c[0]*G+c[1]*H+c[2]*I];
   }
   if(P.film>0){
     var f=c.map(function(v){return v*v*(3-2*v)});
@@ -1401,11 +1412,14 @@ $("exStill").onclick=function(){
 $("exEdl").onclick=function(){
   var pts=[S.inP||0].concat(S.cuts.filter(function(c){return c>(S.inP||0)&&c<(S.outP||duration())}))
     .concat([S.outP||duration()]);
+  // Snap every edit point to a whole frame and keep the record side in integer frames, so
+  // source and record durations always match and nothing drifts at 23.976 or 29.97.
+  pts=pts.map(frames).filter(function(f,i,a){return i===0||f>a[i-1]});
   var lines=["TITLE: ELI VIDEO — "+(S.fileName||"REFERENCE"),"FCM: NON-DROP FRAME",""],rec=0;
   for(var i=0;i<pts.length-1;i++){
     var len=pts[i+1]-pts[i];
     lines.push(String(i+1).padStart(3,"0")+"  AX       V     C        "+
-      tc(pts[i])+" "+tc(pts[i+1])+" "+tc(rec)+" "+tc(rec+len));
+      tcFrames(pts[i])+" "+tcFrames(pts[i+1])+" "+tcFrames(rec)+" "+tcFrames(rec+len));
     lines.push("* FROM CLIP NAME: "+(S.fileName||"ELI REFERENCE"));
     lines.push("* ASC_SOP ("+P.slope.toFixed(4)+" "+P.slope.toFixed(4)+" "+P.slope.toFixed(4)+")("+
       P.offset.toFixed(4)+" "+P.offset.toFixed(4)+" "+P.offset.toFixed(4)+")("+

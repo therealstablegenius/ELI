@@ -538,15 +538,32 @@ def studio(t, name):
  save=async function(){try{init();let res=await fetch(teamPath+'/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:snapshot(),expected:revision})});if(!res.ok)throw Error(await res.text());revision=(await res.json()).revision;say('Saved team revision '+revision)}catch(e){say(e.message)}};
  recallBrowser=cloudLoad;document.querySelector('header').insertAdjacentHTML('beforeend','<button onclick="cloudLoad()">Load team</button><a href="/">Teams</a>');say('Load team before editing an existing beat');"""
     script += "allow64=" + ("true" if membership["plan"] == "Studio" else "false") + ";"
-    return (
-        html.replace("Save in browser", "Save team")
-        .replace("Browser storage is device-specific.", "Team audio is shared.")
-        .replace(
-            'btn("Beat • "+projectName,"disk(\'name\')")',
-            'btn("Beat • "+projectName,"cloudLoad()")',
-        )
-        .replace("</script></html>", script + "</script></html>")
-    )
+    for old, new in TEAM_PATCHES + (("</script></html>", script + "</script></html>"),):
+        if old not in html:
+            # ELI.html changed under the team edition; tests/test_hosted_security.py guards this.
+            app.logger.warning("Team edition patch target missing from ELI.html: %r", old)
+        html = html.replace(old, new, 1)
+    return html
+
+
+# Text in ELI.html that the team edition rewrites. Every entry must still match ELI.html.
+TEAM_PATCHES = (
+    ("Browser storage is device-specific.", "Team audio is shared."),
+)
+
+
+@app.get("/video")
+def video_console():
+    return Path(__file__).with_name("video.html").read_text()
+
+
+@app.get("/assets/fonts/<name>")
+def font(name):
+    from flask import send_from_directory
+
+    if not re.fullmatch(r"[a-z0-9-]+\.woff2", name):
+        abort(404)
+    return send_from_directory(Path(__file__).parent / "assets" / "fonts", name, mimetype="font/woff2")
 
 
 @app.route("/studio/<t>/<name>/<op>", methods=["POST", "GET"])

@@ -86,24 +86,29 @@ class Station(BaseHTTPRequestHandler):
             if self.headers.get("Host") != HOST:
                 return self.send_error(404)
             return self.send_proxy(m[1], m[2])
-        if re.fullmatch(r"/assets/(panel[0-3]\.webp|fflate\.js|plugins\.js|plugins/(catalog|free|studio)\.json|plugins/preview/[a-z0-9-]+\.bin)",self.path):
+        if re.fullmatch(r"/assets/(panel[0-3]\.webp|fflate\.js|plugins\.js|plugins/(catalog|free|studio)\.json|plugins/preview/[a-z0-9-]+\.bin|fonts/[a-z0-9-]+\.woff2)",self.path):
             file=Path(__file__).parent/self.path[1:]
             if not file.is_file():
                 return self.send_error(404)
-            kind={".webp":"image/webp",".json":"application/json",".bin":"application/octet-stream"}.get(file.suffix,"text/javascript")
+            kind={".webp":"image/webp",".json":"application/json",".bin":"application/octet-stream",".woff2":"font/woff2"}.get(file.suffix,"text/javascript")
             return self.reply(file.read_bytes(),200,kind)
         if self.path == "/capabilities" and self.headers.get("Host") == HOST:
             from core.adapters import default_registry
             return self.reply(store.encode(default_registry().capabilities()))
         if self.path == "/jobs" and self.headers.get("Host") == HOST:
             return self.reply(store.encode(RUNTIME.job_status() if RUNTIME else {"jobs": []}))
+        if self.path == "/video" and self.headers.get("Host") == HOST:
+            return self.reply(
+                Path(__file__).with_name("video.html").read_bytes(),
+                200,
+                "text/html; charset=utf-8",
+            )
         if self.path != "/" or self.headers.get("Host") != HOST:
             return self.send_error(404)
-        self.reply(
-            Path(__file__).with_name("ELI.html").read_bytes(),
-            200,
-            "text/html; charset=utf-8",
-        )
+        # Mark the page as served by the desktop server, whatever port it runs on.
+        page = Path(__file__).with_name("ELI.html").read_bytes()
+        page = page.replace(b"<meta charset=utf-8>", b"<meta charset=utf-8><meta name=eli-local content=1>", 1)
+        self.reply(page, 200, "text/html; charset=utf-8")
 
     def do_POST(self):
         if (

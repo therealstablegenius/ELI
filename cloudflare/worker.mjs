@@ -398,7 +398,8 @@ async function redeem(env,code,read) {
 }
 
 // Access expires with the code. A differently signed reader cookie preserves
-// the same tenant for downloads after expiry; it can never authorize writes.
+// the same tenant after expiry: it can download or delete that tenant's own
+// projects (see cloudflare/test-projects.mjs), but never save new ones.
 async function betaToken(env,kind,tenant,expires) {
   const token = kind + '.' + tenant + '.' + expires
   return token + '.' + await hmac(env.ELI_LICENSE_SECRET,'eli-beta-session-v1:' + token)

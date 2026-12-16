@@ -109,6 +109,20 @@ export function validatePublic(outDir) {
     }
   }
 
+  const videoPath = join(outDir, 'video.html')
+  if (existsSync(videoPath)) {
+    const video = readFileSync(videoPath, 'utf8')
+    if (/https?:\/\/fonts\.(googleapis|gstatic)\.com/.test(video)) {
+      throw new Error('public/video.html loads third-party fonts; serve them from assets/fonts.')
+    }
+    for (const ref of video.match(ASSET_REF_RE) || []) {
+      const target = join(outDir, ...ref.split('/'))
+      if (!HASHED_ASSET_RE.test(ref) || !existsSync(target) || !statSync(target).isFile()) {
+        throw new Error(`Asset referenced in public/video.html is missing or un-hashed: ${ref}`)
+      }
+    }
+  }
+
   const allPublicFiles = walkSorted(outDir)
   for (const { rel } of allPublicFiles) {
     if (FORBIDDEN_FILE_RE.test(rel)) {
@@ -232,7 +246,13 @@ export function build(baseDir) {
     writeFileSync(join(out, 'index.html'), html)
     const videoSrc = join(baseDir, '..', 'video.html')
     if (existsSync(videoSrc)) {
-      writeFileSync(join(out, 'video.html'), readFileSync(videoSrc))
+      // The Video Console uses the same content-hashed assets (its self-hosted font).
+      const video = readFileSync(videoSrc, 'utf8').replace(ASSET_REF_RE, (match) => {
+        const hashed = assetMap.get(match)
+        if (!hashed) throw new Error(`Unresolved asset reference in video.html: ${match}`)
+        return hashed
+      })
+      writeFileSync(join(out, 'video.html'), video)
     }
     writeFileSync(join(out, '_headers'), buildHeaders())
 
