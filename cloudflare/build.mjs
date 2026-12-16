@@ -38,6 +38,9 @@ export function buildHeaders() {
     '/index.html',
     '  Cache-Control: no-cache',
     '',
+    '/video.html',
+    '  Cache-Control: no-cache',
+    '',
     '/assets/*',
     '  Cache-Control: public, max-age=31536000, immutable',
     '',
@@ -227,6 +230,10 @@ export function build(baseDir) {
     }
 
     writeFileSync(join(out, 'index.html'), html)
+    const videoSrc = join(baseDir, '..', 'video.html')
+    if (existsSync(videoSrc)) {
+      writeFileSync(join(out, 'video.html'), readFileSync(videoSrc))
+    }
     writeFileSync(join(out, '_headers'), buildHeaders())
 
     validatePublic(out)
