@@ -86,6 +86,414 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input
 <div id=deck><div id=banks><select id=trk aria-label="Active track" onchange="choose(+this.value)"></select><button onclick="switchTo(11)">Tracks</button><label>HIT <b id=velnum></b><input id=vel aria-label="Pad velocity" type=range min=1 max=127 oninput="velocity=+this.value;$('velnum').textContent=velocity"></label><label>MASTER <b id=levelnum></b><input id=level aria-label="Master boost" type=range min=-24 max=12 oninput="master=+this.value;$('levelnum').textContent=master+' dB';syncEngine()"></label></div><div id=pads></div></div></section>
 <footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span id=badges role=group aria-label="Status"></span><span>HOWARD RICE MEDIA　/　01</span></footer>
 <input hidden type=file id=picker></main>
+<script type="text/plain" id=capture>
+// Lossless capture worklet: raw float PCM with the context frame of each
+// block. Blocks come from a preallocated pool and are transferred to the main
+// thread, which copies them and hands them back ({recycle}). No allocation in
+// process() beyond postMessage itself; the message object is reused.
+class Capture extends AudioWorkletProcessor {
+  constructor(o) {
+    super();
+    const p = (o && o.processorOptions) || {};
+    this.size = p.block || 4096;
+    this.ch = p.channels === 1 ? 1 : 2;
+    this.pool = [];
+    for (let i = 0; i < (p.pool || 48); i++) {
+      const b = [];
+      for (let c = 0; c < this.ch; c++) b.push(new Float32Array(this.size));
+      this.pool.push(b);
+    }
+    this.cur = null;
+    this.fill = 0;
+    this.on = false;
+    this.drops = 0;
+    this.frame0 = 0;
+    this.msg = { frame: 0, length: 0, data: null, drops: 0, last: false };
+    this.list = [];
+    this.port.onmessage = ({ data: d }) => {
+      if (!d) return;
+      if (d.recycle) this.pool.push(d.recycle);
+      if (d.start) this.on = true;
+      if (d.stop && this.on) {
+        this.on = false;
+        this.flush(true);
+      }
+    };
+  }
+  flush(last) {
+    const m = this.msg;
+    m.frame = this.frame0;
+    m.length = this.fill;
+    m.data = this.cur;
+    m.drops = this.drops;
+    m.last = last;
+    this.list.length = 0;
+    if (this.cur) for (let c = 0; c < this.ch; c++) this.list.push(this.cur[c].buffer);
+    this.port.postMessage(m, this.list);
+    this.cur = null;
+    this.fill = 0;
+  }
+  process(inputs) {
+    if (!this.on) return true;
+    const inp = inputs[0] || [],
+      n = 128,
+      frame = currentFrame;
+    if (!this.cur) {
+      this.cur = this.pool.pop() || null;
+      this.frame0 = frame;
+      if (!this.cur) {
+        this.drops += n;
+        return true;
+      }
+    }
+    for (let c = 0; c < this.ch; c++) {
+      const src = inp[c] || inp[0],
+        dst = this.cur[c];
+      if (src) dst.set(src, this.fill);
+      else dst.fill(0, this.fill, this.fill + n);
+    }
+    this.fill += n;
+    if (this.fill >= this.size) this.flush(false);
+    return true;
+  }
+}
+registerProcessor("eli-capture", Capture);
+</script>
+<script id=soundlib>
+// ELI sound helpers: pure functions, no DOM, no Web Audio objects.
+// Mirrored verbatim into ELI.html (<script id=soundlib>); tests/sound_math.cjs
+// checks the mirror. Works as a browser global (ELISound) and as a CommonJS
+// module for node tests.
+(function (root) {
+  "use strict";
+  // ---- deterministic PRNG and TPDF dither -------------------------------
+  // mulberry32: small, fast, seedable; good enough for dither statistics.
+  function rng(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // Triangular PDF in LSB units, peak +/-1 LSB (sum of two uniform(-.5,.5)).
+  function tpdf(r) {
+    return r() - r();
+  }
+
+  // ---- unified timebase: ticks <-> samples <-> seconds <-> video frames ---
+  // samples = ticks * sampleRate * 60 / (bpm * ppqn). Exact rational math via
+  // BigInt; callers pick the rounding explicitly, so no remainder is dropped
+  // silently. bpm may be a decimal with up to 6 places (scaled to integer).
+  const SCALE = 1000000n;
+  function big(x, what) {
+    if (typeof x === "bigint") return x;
+    if (!Number.isFinite(x)) throw RangeError("bad " + what);
+    return BigInt(Math.round(x * 1e6));
+  }
+  function divRound(n, d, mode) {
+    if (d < 0n) (n = -n), (d = -d);
+    let q = n / d,
+      r = n % d;
+    if (r < 0n) (q -= 1n), (r += d); // floor
+    if (mode === "floor") return q;
+    if (mode === "ceil") return r ? q + 1n : q;
+    // nearest, ties up (towards +inf), matching Math.round
+    return 2n * r >= d ? q + 1n : q;
+  }
+  // Returns {num, den} exact samples (BigInt) for ticks.
+  function ticksToSamplesExact(ticks, sampleRate, bpm, ppqn) {
+    if (!Number.isInteger(ticks) || !Number.isInteger(sampleRate) || !Number.isInteger(ppqn))
+      throw RangeError("ticks, sampleRate and ppqn must be integers");
+    return { num: BigInt(ticks) * BigInt(sampleRate) * 60n * SCALE, den: big(bpm, "bpm") * BigInt(ppqn) };
+  }
+  function ticksToSamples(ticks, sampleRate, bpm, ppqn, mode = "ceil") {
+    const { num, den } = ticksToSamplesExact(ticks, sampleRate, bpm, ppqn);
+    return Number(divRound(num, den, mode));
+  }
+  function samplesToTicks(samples, sampleRate, bpm, ppqn, mode = "floor") {
+    if (!Number.isInteger(samples)) throw RangeError("samples must be an integer");
+    return Number(
+      divRound(BigInt(samples) * big(bpm, "bpm") * BigInt(ppqn), BigInt(sampleRate) * 60n * SCALE, mode),
+    );
+  }
+  function samplesToSeconds(samples, sampleRate) {
+    return samples / sampleRate;
+  }
+  function secondsToSamples(seconds, sampleRate, mode = "round") {
+    const x = seconds * sampleRate;
+    return mode === "floor" ? Math.floor(x + 1e-9) : mode === "ceil" ? Math.ceil(x - 1e-9) : Math.round(x);
+  }
+  // Rational frame rates: 29.97 -> 30000/1001, 23.976 -> 24000/1001 etc.
+  function fpsRational(fps) {
+    if (Array.isArray(fps)) return fps;
+    // NTSC aliases: exact n*1000/1001 or its 3-decimal spelling (29.97, 23.976,
+    // 47.952, 59.94, 119.88); same rule as core/timebase.py.
+    for (const n of [24, 30, 48, 60, 120]) {
+      const x = (n * 1000) / 1001;
+      if (fps === x || fps === Number(x.toFixed(3)))
+        return [n * 1000, 1001];
+    }
+    let num = Math.round(fps * 1000),
+      den = 1000,
+      a = num,
+      b = den;
+    while (b) [a, b] = [b, a % b];
+    return [num / a, den / a];
+  }
+  function framesToSamples(frame, sampleRate, fps, mode = "ceil") {
+    const [n, d] = fpsRational(fps);
+    return Number(divRound(BigInt(frame) * BigInt(sampleRate) * BigInt(d), BigInt(n), mode));
+  }
+  function samplesToFrames(samples, sampleRate, fps, mode = "floor") {
+    const [n, d] = fpsRational(fps);
+    return Number(divRound(BigInt(samples) * BigInt(n), BigInt(sampleRate) * BigInt(d), mode));
+  }
+  function ticksToFrames(ticks, bpm, ppqn, fps, mode = "floor") {
+    const [n, d] = fpsRational(fps);
+    return Number(divRound(BigInt(ticks) * 60n * SCALE * BigInt(n), big(bpm, "bpm") * BigInt(ppqn) * BigInt(d), mode));
+  }
+
+  // ---- zero-crossing snapping -------------------------------------------
+  // channels: array of Float32Array (1 or 2). Returns the sample index in
+  // [lo, hi] (inclusive) nearest a zero crossing within [idx-back, idx+fwd],
+  // minimising combined channel magnitude, preferring rising crossings.
+  // Returns idx unchanged (snapped:false) when the window has no crossing;
+  // the engine's micro-fade covers that case.
+  function snapZero(channels, idx, o = {}) {
+    const a = channels[0],
+      b = channels[1] || a,
+      n = a.length,
+      back = o.back ?? 0,
+      fwd = o.fwd ?? 0,
+      lo = Math.max(1, o.lo ?? 1, idx - back),
+      hi = Math.min(n - 1, o.hi ?? n - 1, idx + fwd);
+    let best = -1,
+      score = Infinity;
+    const mag = (j) => Math.abs(a[j]) + (b === a ? Math.abs(a[j]) : Math.abs(b[j]));
+    // A candidate is any sample where either channel (or their sum) changes
+    // sign; score is the combined magnitude at the closer side of the crossing.
+    const cross = (c, j) => (c[j - 1] <= 0 && c[j] > 0 ? 1 : c[j - 1] >= 0 && c[j] < 0 ? -1 : c[j] === 0 ? 1 : 0);
+    for (let j = lo; j <= hi; j++) {
+      const mid = (a[j - 1] + b[j - 1] <= 0 && a[j] + b[j] > 0) ? 1 : (a[j - 1] + b[j - 1] >= 0 && a[j] + b[j] < 0) ? -1 : 0,
+        dir = mid || cross(a, j) || cross(b, j);
+      if (!dir) continue;
+      let k = j;
+      if (j - 1 >= lo && mag(j - 1) < mag(j)) k = j - 1;
+      const s = mag(k) * (dir > 0 ? 1 : 1.25) + (Math.abs(k - idx) / (back + fwd + 1)) * 1e-6;
+      if (s < score) (score = s), (best = k);
+    }
+    if (best < 0) return { index: idx, snapped: false, magnitude: idx < n ? mag(idx) : 0 };
+    return { index: best, snapped: true, magnitude: mag(best) };
+  }
+  // Fraction for a sample index that the engine maps back exactly:
+  // Math.floor(f * len) === idx.
+  function fractionOf(idx, len) {
+    if (idx <= 0) return 0;
+    if (idx >= len) return 1;
+    let f = idx / len;
+    if (Math.floor(f * len) < idx) f = (idx + 1e-7) / len;
+    if (Math.floor(f * len) > idx) f = (idx - 1e-7) / len;
+    return f;
+  }
+  // Snap a cut at fraction x. neighbours: other cut fractions (never cross).
+  // For slice starts we search further backwards than forwards so transient
+  // onsets stay intact.
+  function snapCut(channels, sampleRate, x, neighbours = [], o = {}) {
+    const n = channels[0].length,
+      idx = Math.round(x * n),
+      back = Math.round(((o.backMs ?? 3) * sampleRate) / 1000),
+      fwd = Math.round(((o.fwdMs ?? 0.5) * sampleRate) / 1000),
+      guard = Math.max(1, Math.round(sampleRate / 1000));
+    let lo = 1,
+      hi = n - 1;
+    for (const y of neighbours) {
+      const k = Math.round(y * n);
+      if (k < idx) lo = Math.max(lo, k + guard);
+      else if (k > idx) hi = Math.min(hi, k - guard);
+    }
+    const at = o.refine ? Math.min(hi, Math.max(lo, refineOnset(channels, sampleRate, idx))) : idx,
+      r = snapZero(channels, at, { back, fwd, lo, hi });
+    return { ...r, fraction: r.snapped || at !== idx ? fractionOf(r.index, n) : x, original: idx, onset: at };
+  }
+
+  // Refine a 10 ms detector frame to the transient start: first 1 ms window
+  // (hop 0.5 ms) in [i - 10 ms, i + 10 ms] whose differentiated level passes
+  // 25% of the way from the quietest earlier window to the peak.
+  function refineOnset(channels, sampleRate, idx) {
+    const a = channels[0],
+      b = channels[1] || a,
+      w = Math.max(8, Math.round(sampleRate / 1000)),
+      hop = w >> 1,
+      frame = Math.round(sampleRate * 0.01),
+      from = Math.max(0, idx - frame),
+      to = Math.min(a.length - w, idx + frame),
+      e = [];
+    for (let k = from; k <= to; k += hop) {
+      let s = 0;
+      // first difference: emphasises the attack over sustained low end
+      for (let i = Math.max(1, k); i < k + w; i++) {
+        const da = a[i] - a[i - 1],
+          db = b[i] - b[i - 1];
+        s += da * da + db * db;
+      }
+      e.push(Math.sqrt(s / w));
+    }
+    if (e.length < 3) return idx;
+    let peak = 0,
+      at = 0;
+    for (let k = 0; k < e.length; k++) if (e[k] > peak) (peak = e[k]), (at = k);
+    const base = Math.min(...e.slice(0, Math.max(1, at))),
+      gate = base + 0.25 * (peak - base);
+    for (let k = 0; k <= at; k++) if (e[k] > gate) return from + Math.max(0, k - 1) * hop + hop;
+    return idx;
+  }
+  // ---- onset detection (same algorithm as ELI's original autoCut) ---------
+  // Returns candidate fractions strongest first: [[strength, fraction], ...].
+  function onsets(channel, sampleRate, sensitivity, gapMs) {
+    const a = channel,
+      n = Math.round(sampleRate * 0.01),
+      peaks = [];
+    let prev = 0;
+    for (let i = 0; i < a.length; i += n) {
+      let energy = 0;
+      for (let j = i; j < i + n && j < a.length; j++) energy += a[j] * a[j];
+      const v = Math.sqrt(energy / n);
+      if (
+        v > sensitivity / 500 &&
+        v > prev * 1.7 &&
+        i >= (gapMs * sampleRate) / 1000 &&
+        a.length - i >= (gapMs * sampleRate) / 1000
+      )
+        peaks.push([v - prev, i / a.length]);
+      prev = 0.65 * prev + 0.35 * v;
+    }
+    return peaks.sort((x, y) => y[0] - x[0]);
+  }
+  // Same acceptance rules as ELI's mark(): (0.001, 0.999), <=15 cuts,
+  // > 0.001 apart, and gap ms apart for detected onsets.
+  function accept(cuts, x) {
+    return x > 0.001 && x < 0.999 && cuts.length < 15 && cuts.every((y) => Math.abs(y - x) > 0.001);
+  }
+  function channelsOf(buf) {
+    if (Array.isArray(buf)) return buf;
+    const out = [];
+    for (let j = 0; j < Math.min(2, buf.numberOfChannels); j++) out.push(buf.getChannelData(j));
+    return out;
+  }
+  // Full auto-chop: returns {cuts, indices, snapped}. opts.snap defaults true.
+  function chopBuffer(buf, sampleRate, o = {}) {
+    const ch = channelsOf(buf),
+      sr = sampleRate || buf.sampleRate,
+      dur = ch[0].length / sr,
+      gap = o.gap ?? 80,
+      cuts = [];
+    let snapped = 0;
+    for (const [, x0] of onsets(ch[0], sr, o.sensitivity ?? 15, gap)) {
+      if (!cuts.every((y) => Math.abs(y - x0) * dur >= gap / 1000)) continue;
+      let x = x0;
+      if (o.snap !== false) {
+        const r = snapCut(ch, sr, x0, cuts, { refine: true, ...o });
+        x = r.fraction;
+        snapped += r.snapped;
+      }
+      if (accept(cuts, x)) {
+        cuts.push(x);
+        cuts.sort((p, q) => p - q);
+      }
+    }
+    return { cuts, indices: cuts.map((x) => Math.floor(x * ch[0].length)), snapped };
+  }
+
+  // ---- fades for destructive edits ------------------------------------
+  // In-place raised-cosine fade in at [start, start+len) / out ending at end.
+  function fadeIn(data, start, len) {
+    for (let i = 0; i < len && start + i < data.length; i++)
+      data[start + i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / len);
+  }
+  function fadeOut(data, end, len) {
+    for (let i = 0; i < len && end - 1 - i >= 0; i++)
+      data[end - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / len);
+  }
+
+  // ---- levels -----------------------------------------------------------
+  function peakOf(channels) {
+    let p = 0;
+    for (const c of channels) for (let i = 0; i < c.length; i++) {
+      const v = c[i] < 0 ? -c[i] : c[i];
+      if (v > p) p = v;
+    }
+    return p;
+  }
+  function dbfs(x) {
+    return x > 0 ? 20 * Math.log10(x) : -Infinity;
+  }
+  // Meter ballistics: instantaneous peak, 20 dB/s fall, clip hold until reset.
+  function meterStep(m, peak, dt) {
+    m = m || { level: 0, hold: 0, clip: false, holdAge: 0 };
+    const fall = Math.pow(10, (-20 * dt) / 20);
+    m.level = Math.max(peak, m.level * fall);
+    if (peak >= m.hold || (m.holdAge += dt) > 1.5) (m.hold = peak), (m.holdAge = 0);
+    if (peak >= 1) m.clip = true;
+    return m;
+  }
+
+  // ---- latency calibration ----------------------------------------------
+  // Cross-correlate recorded signal with a reference click train; returns the
+  // lag (fractional samples, parabolic interpolation) maximising correlation,
+  // searching lags in [minLag, maxLag].
+  function xcorrLag(ref, rec, minLag, maxLag) {
+    let best = minLag,
+      bestV = -Infinity;
+    const vals = new Float64Array(maxLag - minLag + 1);
+    const nz = [];
+    for (let i = 0; i < ref.length; i++) if (ref[i] !== 0) nz.push(i);
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let s = 0;
+      for (const i of nz) {
+        const j = i + lag;
+        if (j >= 0 && j < rec.length) s += ref[i] * rec[j];
+      }
+      vals[lag - minLag] = s;
+      if (s > bestV) (bestV = s), (best = lag);
+    }
+    const k = best - minLag;
+    let frac = 0;
+    if (k > 0 && k < vals.length - 1) {
+      const y0 = vals[k - 1],
+        y1 = vals[k],
+        y2 = vals[k + 1],
+        d = y0 - 2 * y1 + y2;
+      if (d < 0) frac = (0.5 * (y0 - y2)) / d;
+    }
+    let energy = 0;
+    for (const i of nz) energy += ref[i] * ref[i];
+    return { lag: best + frac, score: bestV / (energy || 1) };
+  }
+  // Click train used by calibration: n clicks, spacing samples apart.
+  function clickTrain(sampleRate, count, spacing) {
+    const len = Math.round(sampleRate * 0.002),
+      out = new Float32Array(spacing * count + len),
+      r = rng(7);
+    for (let c = 0; c < count; c++)
+      for (let i = 0; i < len; i++)
+        out[c * spacing + i] = 0.5 * (r() * 2 - 1) * (1 - i / len); // decaying noise burst
+    return out;
+  }
+
+  const api = {
+    rng, tpdf,
+    ticksToSamplesExact, ticksToSamples, samplesToTicks, samplesToSeconds, secondsToSamples,
+    fpsRational, framesToSamples, samplesToFrames, ticksToFrames,
+    snapZero, fractionOf, snapCut, refineOnset, onsets, accept, chopBuffer,
+    fadeIn, fadeOut, peakOf, dbfs, meterStep, xcorrLag, clickTrain,
+  };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.ELISound = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+</script>
 <script type="text/plain" id=processor>
 // 480 PPQN. Swing positions are rounded to a 96 PPQN lattice.
 // Standalone mirror of schema/eli.schema.json (tests/contracts.cjs).
@@ -1050,7 +1458,7 @@ function render() {
         btn("Listen", "hit(selected)"),
         btn("WAV", "bounce()"),
       ) +
-      "<canvas id=wave></canvas>" +
+      "<canvas id=wave></canvas><canvas id=meters style=\"width:100%;max-width:360px;height:64px\"></canvas>" +
       grid(
         ...[
           ["Start %", "start", 0, 99.99],
@@ -1085,6 +1493,7 @@ function render() {
         btn("▶ Source", "listen()"),
         btn("Lazy chop", "lazy()", "on"),
         btn("Undo cut", "cuts.pop();wave()"),
+        btn(soundPrefs.snap ? "Zero snap on" : "Zero snap off", "setSound('snap',!soundPrefs.snap)", soundPrefs.snap ? "on" : ""),
       ) +
       "<canvas id=wave></canvas>" +
       row(
@@ -1301,6 +1710,13 @@ function replaceKit(i) {
 }
 function edit(k, x) {
   let p = pads[selected];
+  if ((k === "start" || k === "end") && soundPrefs.snap && pool[p.id]) {
+    let prev = source;
+    source = p.id;
+    let y = snapX(x / 100, k === "start" ? "start" : "end", k === "start" ? [p.end] : [p.start]);
+    source = prev;
+    x = y * 100;
+  }
   p[k] =
     k === "start"
       ? Math.min(p.end - 0.0001, x / 100)
@@ -1355,7 +1771,18 @@ function wave() {
     }
   }
 }
-function mark(x) {
+// New cuts snap to a nearby zero crossing (stereo-aware, rising preferred).
+// Auto cuts first refine the 10 ms detector frame to the transient start,
+// then auto/equal cuts search 3 ms back / 0.5 ms forward so onsets stay
+// intact; manual taps search +/-2 ms. Stored slice points are never re-snapped.
+function snapX(x, how, neighbours = cuts) {
+  let b = pool[source];
+  if (!soundPrefs.snap || !b) return x;
+  let ch = range(Math.min(2, b.numberOfChannels)).map((j) => b.getChannelData(j));
+  return ELISound.snapCut(ch, b.sampleRate, x, neighbours, how === "manual" ? { backMs: 2, fwdMs: 2 } : how === "end" ? { backMs: 1, fwdMs: 1 } : { backMs: 3, fwdMs: 0.5, refine: how === "auto" }).fraction;
+}
+function mark(x, how = "manual") {
+  x = snapX(x, how);
   if (
     x > 0.001 &&
     x < 0.999 &&
@@ -1394,35 +1821,20 @@ function lazy() {
   else mark((ctx.currentTime - cursor) / pool[source].duration);
 }
 function equal(n) {
-  cuts = range(n - 1).map((i) => (i + 1) / n);
+  cuts = [];
+  for (let i = 1; i < n; i++) mark(i / n, "start");
+  if (cuts.length !== n - 1) cuts = range(n - 1).map((i) => (i + 1) / n);
   wave();
 }
 function autoCut() {
-  let b = pool[source],
-    a = b.getChannelData(0),
-    n = Math.round(b.sampleRate * 0.01),
-    prev = 0,
-    peaks = [];
+  let b = pool[source];
   cuts = [];
-  for (let i = 0; i < a.length; i += n) {
-    let energy = 0;
-    for (let j = i; j < i + n && j < a.length; j++) energy += a[j] * a[j];
-    let v = Math.sqrt(energy / n);
-    if (
-      v > sensitivity / 500 &&
-      v > prev * 1.7 &&
-      i >= (gap * b.sampleRate) / 1000 &&
-      a.length - i >= (gap * b.sampleRate) / 1000
-    )
-      peaks.push([v - prev, i / a.length]);
-    prev = 0.65 * prev + 0.35 * v;
-  }
-  for (let [, x] of peaks.sort((a, b) => b[0] - a[0]))
-    if (cuts.every((y) => Math.abs(y - x) * b.duration >= gap / 1000)) mark(x);
+  for (let [, x] of ELISound.onsets(b.getChannelData(0), b.sampleRate, sensitivity, gap))
+    if (cuts.every((y) => Math.abs(y - x) * b.duration >= gap / 1000)) mark(x, "auto");
   wave();
   say(
     cuts.length
-      ? "Transients detected"
+      ? "Transients detected" + (soundPrefs.snap ? " • snapped to zero crossings" : "")
       : "No clear attacks • try equal or lazy chop",
   );
 }
@@ -1475,34 +1887,311 @@ function normalizePad() {
   p.id = source = pool.push(r) - 1;
   wave();
 }
-function wav(b) {
+// Final quantisation for every WAV ELI writes. Self-contained (the cloud
+// portable worker serialises wav/encode/clamp with toString). o: {bits:16|24|32,
+// float, dither, seed}. Integer PCM scales by 2^(bits-1), rounds to nearest and
+// clamps; TPDF dither (+/-1 LSB peak, seeded, deterministic) is applied only at
+// 16/24-bit and only when the data is not already exactly representable, so a
+// loaded 16-bit sample re-saves byte-identically and dither is never stacked.
+// 32-bit writes WAVE_FORMAT_IEEE_FLOAT with a fact chunk and no dither.
+function wav(b, o = {}) {
   let n = Math.min(2, b.numberOfChannels),
-    a = new ArrayBuffer(44 + b.length * n * 2),
+    fl = o.float || o.bits === 32,
+    bits = fl ? 32 : o.bits === 24 ? 24 : 16,
+    bytes = bits / 8,
+    head = fl ? 58 : 44,
+    len = b.length,
+    a = new ArrayBuffer(head + len * n * bytes),
     v = new DataView(a),
     u = (i, x) => v.setUint32(i, x, true),
-    s = (i, x) => v.setUint16(i, x, true);
+    s = (i, x) => v.setUint16(i, x, true),
+    ch = [];
+  for (let j = 0; j < n; j++) ch.push(b.getChannelData(j));
   for (let [i, str] of [
     [0, "RIFF"],
     [8, "WAVEfmt "],
-    [36, "data"],
+    [head - 8, "data"],
+    ...(fl ? [[38, "fact"]] : []),
   ])
     for (let j = 0; j < str.length; j++) v.setUint8(i + j, str.charCodeAt(j));
   u(4, a.byteLength - 8);
-  u(16, 16);
-  s(20, 1);
+  u(16, fl ? 18 : 16);
+  s(20, fl ? 3 : 1);
   s(22, n);
   u(24, b.sampleRate);
-  u(28, b.sampleRate * n * 2);
-  s(32, n * 2);
-  s(34, 16);
-  u(40, a.byteLength - 44);
-  for (let j = 0; j < n; j++) {
-    let ch = b.getChannelData(j);
-    for (let i = 0; i < b.length; i++)
-      s(44 + 2 * (i * n + j), Math.round(clamp(ch[i], -1, 1) * 32767));
+  u(28, b.sampleRate * n * bytes);
+  s(32, n * bytes);
+  s(34, bits);
+  if (fl) {
+    s(36, 0);
+    u(42, 4);
+    u(46, len);
   }
+  u(head - 4, len * n * bytes);
+  let clips = 0;
+  if (fl) {
+    for (let j = 0; j < n; j++)
+      for (let i = 0, c = ch[j]; i < len; i++) {
+        if (c[i] > 1 || c[i] < -1) clips++;
+        v.setFloat32(head + 4 * (i * n + j), c[i], true);
+      }
+  } else {
+    // 16-bit: positive samples scale by 32767 and negative by 32768, the
+    // exact inverse of Chromium's decodeAudioData, so a loaded 16-bit sample
+    // re-saves bit-identically (positive levels match the old writer). Data
+    // that is exact under the symmetric /32768 convention (other decoders) is
+    // also written exactly. 24-bit is symmetric in both directions.
+    let full = bits === 16 ? 32768 : 8388608,
+      up = bits === 16 ? 32767 : full,
+      exA = true,
+      exB = true;
+    for (let j = 0; j < n && (exA || exB); j++)
+      for (let i = 0, c = ch[j]; i < len; i++) {
+        let y = c[i],
+          b2 = y * full,
+          a2 = y > 0 ? y * up : b2;
+        // decoders hand back float32, so allow 1/100 LSB of representation error
+        if (exA && (!(Math.abs(a2 - Math.round(a2)) < 0.01) || y > 1 || y < -1)) exA = false;
+        if (exB && (!(Math.abs(b2 - Math.round(b2)) < 0.01) || b2 > full - 1 || b2 < -full)) exB = false;
+        if (!exA && !exB) break;
+      }
+    let exact = exA || exB;
+    if (!exA && exB) up = full;
+    let dither = o.dither !== false && !exact,
+      seed = (o.seed ?? 0x454c49) >>> 0,
+      r = () => {
+        seed = (seed + 0x6d2b79f5) >>> 0;
+        let t = seed;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    for (let i = 0; i < len; i++)
+      for (let j = 0; j < n; j++) {
+        let y = ch[j][i],
+          x = y * (y > 0 ? up : full);
+        if (y > 1 || y < -1) clips++;
+        if (x !== x) x = 0;
+        if (dither) x += r() - r();
+        let q = Math.round(x);
+        if (q > full - 1) q = full - 1;
+        else if (q < -full) q = -full;
+        let at = head + bytes * (i * n + j);
+        if (bits === 16) v.setInt16(at, q, true);
+        else {
+          v.setUint8(at, q & 255);
+          v.setUint8(at + 1, (q >> 8) & 255);
+          v.setInt8(at + 2, q >> 16);
+        }
+      }
+    wav.dithered = dither;
+  }
+  wav.clipped = clips;
   return a;
 }
+// ---- Sound quality: export format, gain warnings, meters, lossless capture,
+// latency compensation. Preferences live in localStorage.eliSound.
+let soundPrefs = { bits: 16, dither: true, rate: "48000", snap: true, processing: false, over: "ask", latency: {} };
+try { Object.assign(soundPrefs, JSON.parse(localStorage.eliSound || "{}")); } catch {}
+function storeSound() { try { localStorage.eliSound = JSON.stringify(soundPrefs); } catch {} }
+function setSound(k, x) { soundPrefs[k] = x; storeSound(); render(); }
+// Offline render rate: 48000 by default (unchanged); "session" renders at the
+// live context rate so material decoded at that rate is not resampled.
+function exportRate() { return soundPrefs.rate === "session" && ctx ? ctx.sampleRate : 48000; }
+function exportOpts() { return soundPrefs.bits === 32 ? { float: true } : { bits: soundPrefs.bits, dither: soundPrefs.dither }; }
+// Every user-facing WAV export goes through here: measures the float peak and,
+// above 0 dBFS, asks before writing instead of clipping silently.
+function exportWav(b, name) {
+  let ch = range(Math.min(2, b.numberOfChannels)).map((j) => b.getChannelData(j)),
+    peak = ELISound.peakOf(ch),
+    choice = soundPrefs.over;
+  lastExport = { name, peak, db: ELISound.dbfs(peak), scaled: 1 };
+  if (peak > 1) {
+    let db = ELISound.dbfs(peak).toFixed(2);
+    if (choice === "ask")
+      choice = confirm("Mix peaks at +" + db + " dBFS and would clip in " + name + ".\nOK: lower it by " + (+db + 0.3).toFixed(2) + " dB to peak at -0.3 dBFS.\nCancel: export unchanged" + (soundPrefs.bits === 32 ? " (float keeps the overs)." : " (overs are clipped).")) ? "reduce" : "keep";
+    if (choice === "reduce") {
+      let g = 10 ** (-0.3 / 20) / peak,
+        r = new AudioBuffer({ numberOfChannels: ch.length, length: b.length, sampleRate: b.sampleRate });
+      ch.forEach((c, j) => { let o = r.getChannelData(j); for (let i = 0; i < c.length; i++) o[i] = c[i] * g; });
+      b = r;
+      lastExport.scaled = g;
+    }
+  }
+  let data = wav(b, exportOpts());
+  lastExport.clipped = wav.clipped;
+  lastExport.dithered = !!wav.dithered && soundPrefs.bits !== 32;
+  download(data, name);
+  say("WAV " + (soundPrefs.bits === 32 ? "32-bit float" : soundPrefs.bits + "-bit") + " • peak " + ELISound.dbfs(peak).toFixed(1) + " dBFS" + (lastExport.scaled !== 1 ? " • lowered" : wav.clipped ? " • " + wav.clipped + " samples clipped" : ""));
+  return data;
+}
+let lastExport = null;
+// Meters: numbers are stored by message handlers; drawing happens on rAF only.
+let meterState = { input: null, pre: null, bus: null, post: null, t: 0 };
+function meterFeed(key, peak) {
+  let now = performance.now() / 1000,
+    m = meterState[key];
+  meterState[key] = ELISound.meterStep(m, peak, m ? Math.min(0.5, now - (m.t || now)) : 0);
+  meterState[key].t = now;
+  if (!meterLoop) meterLoop = requestAnimationFrame(drawMeters);
+}
+let meterLoop = 0;
+function drawMeters() {
+  meterLoop = 0;
+  let el = $("meters");
+  if (!el) return;
+  let c = el.getContext("2d"),
+    rows = [["IN", "input"], ["PRE", "pre"], ["BUS", "bus"], ["OUT", "post"]];
+  el.width = 360;
+  el.height = 16 * rows.length;
+  c.font = "10px monospace";
+  rows.forEach(([label, k], i) => {
+    let m = meterState[k],
+      y = i * 16,
+      w = (x) => Math.max(0, Math.min(1, (ELISound.dbfs(x) + 60) / 60)) * 260;
+    c.fillStyle = "#1b2128"; c.fillRect(40, y + 2, 260, 12);
+    c.fillStyle = "#87e2ca"; c.fillText(label, 2, y + 12);
+    if (!m) return;
+    c.fillStyle = m.level >= 1 ? "#ff5050" : m.level > 0.7 ? "#ffd166" : "#87e2ca";
+    c.fillRect(40, y + 2, w(m.level), 12);
+    c.fillStyle = "#fff"; c.fillRect(40 + w(m.hold), y + 2, 2, 12);
+    c.fillStyle = m.clip ? "#ff5050" : "#495461"; c.fillRect(304, y + 2, 14, 12);
+    c.fillStyle = "#cfd8dc"; c.fillText(m.hold > 0 ? ELISound.dbfs(m.hold).toFixed(1) : "-inf", 322, y + 12);
+  });
+  if (performance.now() / 1000 - meterState.t < 2 || running || capturing) meterLoop = requestAnimationFrame(drawMeters);
+}
+function resetClips() { for (let k in meterState) if (meterState[k]?.clip !== undefined) meterState[k].clip = false; drawMeters(); }
+// Lossless capture: AudioWorklet "eli-capture" -> float blocks stamped with
+// the context frame of their first sample. Returns null when unavailable.
+let captureModule = null, capturing = 0;
+async function captureNode(channels) {
+  if (!ctx.audioWorklet || soundPrefs.lossless === false) return null;
+  captureModule ??= ctx.audioWorklet.addModule("data:text/javascript;charset=utf-8," + encodeURIComponent($("capture").textContent));
+  try { await captureModule; } catch (e) { captureModule = null; return null; }
+  let node = new AudioWorkletNode(ctx, "eli-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: channels, channelCountMode: "explicit", channelInterpretation: "speakers", processorOptions: { channels, block: 4096, pool: 48 } });
+  node.connect(ctx.destination); // pulls the node; it outputs silence
+  return node;
+}
+// Start capturing from an AudioNode. opts.onBlock(peak) for meters/threshold.
+// stop() resolves to {channels:[Float32Array], first, drops}.
+function startCapture(node, source, channels, onBlock) {
+  let blocks = [], first = null, drops = 0, done;
+  let finished = new Promise((r) => (done = r));
+  node.port.onmessage = ({ data: m }) => {
+    if (m.data) {
+      let copy = m.data.map((d) => d.slice(0, m.length)),
+        peak = ELISound.peakOf(copy);
+      node.port.postMessage({ recycle: m.data }, m.data.map((d) => d.buffer));
+      if (m.length) {
+        if (first === null) first = m.frame;
+        blocks.push({ frame: m.frame, data: copy });
+        if (onBlock && onBlock(peak, blocks) === false) blocks.length = 0, first = null;
+        meterFeed("input", peak);
+      }
+    }
+    drops = m.drops;
+    if (m.last) done();
+  };
+  source.connect(node);
+  node.port.postMessage({ start: true });
+  capturing++;
+  return {
+    node,
+    get first() { return first; },
+    async stop() {
+      node.port.postMessage({ stop: true });
+      await Promise.race([finished, new Promise((r) => setTimeout(r, 1000))]);
+      capturing--;
+      try { source.disconnect(node); } catch {}
+      node.disconnect();
+      if (!blocks.length) return { channels: range(channels).map(() => new Float32Array(0)), first: 0, drops };
+      let start = blocks[0].frame,
+        end = blocks.at(-1).frame + blocks.at(-1).data[0].length,
+        out = range(channels).map(() => new Float32Array(end - start));
+      for (let b of blocks) b.data.forEach((d, c) => out[c].set(d, b.frame - start)); // gaps (drops) stay silent
+      return { channels: out, first: start, drops };
+    },
+  };
+}
+function captureConstraints(extra = {}) {
+  let p = !!soundPrefs.processing; // music capture: browser voice processing off unless enabled
+  return { audio: { ...extra, echoCancellation: p, noiseSuppression: p, autoGainControl: p } };
+}
+// Round-trip latency in frames: output + base + input estimate + calibration.
+function latencyKey() { return (dev || "default") + "|" + (ctx?.sinkId || "default"); }
+function latencyModel(stream) {
+  let input = stream?.getAudioTracks?.()[0]?.getSettings?.().latency;
+  return { output: ctx.outputLatency || 0, base: ctx.baseLatency || 0, input: Number.isFinite(input) ? input : 0 };
+}
+function latencyFrames(stream) {
+  let m = latencyModel(stream),
+    cal = soundPrefs.latency[latencyKey()]?.offset || 0;
+  return Math.round((m.output + m.base + m.input + cal) * ctx.sampleRate);
+}
+function latencyText() {
+  let cal = soundPrefs.latency[latencyKey()];
+  return "Latency comp " + (latencyFrames(null) / ctx.sampleRate * 1000).toFixed(2) + " ms (output " + ((ctx.outputLatency || 0) * 1000).toFixed(1) + " + base " + ((ctx.baseLatency || 0) * 1000).toFixed(1) + (cal ? " + calibrated " + (cal.offset * 1000).toFixed(2) + " ms, " + new Date(cal.at).toLocaleDateString() : " • not calibrated") + ")";
+}
+// Calibrate: play a click train, capture it back (speaker->mic or a loopback
+// cable), cross-correlate, store measured - model per device. opts.route
+// (tests) wires click -> capture directly, e.g. through a DelayNode.
+async function calibrateLatency(opts = {}) {
+  init();
+  let stream = null, src, node;
+  try {
+    stop();
+    if (!opts.route) {
+      stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
+      src = ctx.createMediaStreamSource(stream);
+    }
+    node = await captureNode(1);
+    if (!node) throw Error("Latency calibration needs AudioWorklet");
+    let sr = ctx.sampleRate,
+      spacing = Math.round(sr * 0.25),
+      train = ELISound.clickTrain(sr, 4, spacing),
+      buf = ctx.createBuffer(1, train.length, sr),
+      click = ctx.createBufferSource();
+    buf.copyToChannel(train, 0);
+    click.buffer = buf;
+    if (opts.route) src = opts.route(click);
+    else click.connect(ctx.destination);
+    let cap = startCapture(node, src, 1);
+    await new Promise((r) => setTimeout(r, 120));
+    let at = Math.ceil((ctx.currentTime + 0.15) * sr / 128) * 128; // quantum-aligned start frame
+    click.start(at / sr);
+    say("Calibrating latency • keep quiet");
+    await new Promise((r) => setTimeout(r, (train.length / sr + 0.7) * 1000));
+    let take = await cap.stop(),
+      base = at - take.first,
+      r = ELISound.xcorrLag(train, take.channels[0], base, base + Math.round(sr * 0.5));
+    if (r.score < 0.05) throw Error("No clicks heard • raise speaker level or use a loopback cable");
+    let measured = (r.lag - base) / sr,
+      model = latencyModel(stream),
+      offset = measured - (model.output + model.base + model.input);
+    soundPrefs.latency[latencyKey()] = { offset, measured, at: Date.now(), score: r.score };
+    storeSound();
+    say("Round trip " + (measured * 1000).toFixed(2) + " ms • offset " + (offset * 1000).toFixed(2) + " ms stored");
+    render();
+    return { measured, offset, model, score: r.score };
+  } catch (e) {
+    say(e.message);
+    throw e;
+  } finally {
+    stream?.getTracks().forEach((t) => t.stop());
+  }
+}
+function toBuffer(channels) {
+  let b = ctx.createBuffer(channels.length, Math.max(1, channels[0].length), ctx.sampleRate);
+  channels.forEach((c, j) => c.length && b.copyToChannel(c, j));
+  return b;
+}
+// Destructive cut points (capture start/end) get a short raised-cosine fade.
+function edgeFades(channels, ms = 3) {
+  let n = Math.min(Math.round(ctx.sampleRate * ms / 1000), channels[0].length >> 1);
+  for (let c of channels) { ELISound.fadeIn(c, 0, n); ELISound.fadeOut(c, c.length, n); }
+  return channels;
+}
+let transportFrame = null;
 function download(data, name) {
   let a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -1519,12 +2208,12 @@ async function bounce() {
     c = new OfflineAudioContext(
       2,
       Math.ceil(
-        (pool[p.id].duration * (p.end - p.start) * 48000) / 2 ** (p.tune / 12),
+        (pool[p.id].duration * (p.end - p.start) * exportRate()) / 2 ** (p.tune / 12),
       ),
-      48000,
+      exportRate(),
     );
   fire(c, selected, 0, 127);
-  download(wav(await c.startRendering()), "Pad-" + (selected + 1) + ".wav");
+  exportWav(await c.startRendering(), "Pad-" + (selected + 1) + ".wav");
 }
 async function take(blob, i, name) {
   let b = await audio().decodeAudioData(await blob.arrayBuffer());
@@ -1567,22 +2256,64 @@ function file(kind) {
 }
 let threshold = 0,
   channels = 2;
+// Pad sampling. Lossless path: float PCM from the capture worklet (session
+// rate, no codec). MediaRecorder (compressed) stays as the fallback.
 async function record() {
   if (recorder?.state === "recording") {
     recorder.stop();
     return;
   }
+  init();
+  let i = selected,
+    stream;
   try {
-    let i = selected,
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: channels,
-          autoGainControl: false,
-          echoCancellation: false,
-          noiseSuppression: false,
-        },
-      }),
-      chunks = [],
+    stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ channelCount: channels }));
+    let node = await captureNode(channels);
+    if (!node) return recordCompressed(stream, i);
+    let src = ctx.createMediaStreamSource(stream),
+      live = !threshold,
+      pre = Math.ceil((ctx.sampleRate * 0.5) / 4096);
+    let cap = startCapture(node, src, channels, (peak, blocks) => {
+      if (live) return;
+      if (peak * 100 >= threshold) {
+        live = true;
+        say("Recording");
+      } else if (blocks.length > pre) blocks.splice(0, blocks.length - pre);
+    });
+    recorder = {
+      state: "recording",
+      async stop() {
+        if (recorder.state !== "recording") return;
+        recorder.state = "inactive";
+        let take = await cap.stop();
+        stream.getTracks().forEach((t) => t.stop());
+        try {
+          if (!live) throw Error("Threshold not reached");
+          if (take.channels[0].length < 256) throw Error("Take too short");
+          backup();
+          edgeFades(take.channels);
+          assign(i, pool.push(toBuffer(take.channels)) - 1, "Take " + (i + 1));
+          source = pads[selected].id;
+          cuts = [];
+          drawPads();
+          syncEngine();
+          say("Take loaded • lossless " + ctx.sampleRate + " Hz float" + (take.drops ? " • " + take.drops + " frames dropped" : ""));
+        } catch (e) {
+          say(e.message);
+        }
+        render();
+      },
+    };
+    say(live ? "Recording" : "Armed • waiting for signal");
+    render();
+  } catch (e) {
+    stream?.getTracks().forEach((t) => t.stop());
+    say("Input unavailable • " + e.message);
+  }
+}
+async function recordCompressed(stream, i) {
+  try {
+    let chunks = [],
       mic = ctx.createMediaStreamSource(stream),
       an = ctx.createAnalyser(),
       a = new Float32Array(2048),
@@ -1995,9 +2726,10 @@ async function boot() {
     await ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
     engine = new AudioWorkletNode(ctx, "pulse53", { outputChannelCount: [2] });
+    engine.reportStart = true;
     engine.connect(plugMaster||ctx.destination);
     engine.port.onmessage = ({ data: e }) => {
-      if(e.stats){voiceCount=e.count;peak=e.peak;return}if(!running)return;if(e.i>=0){midiSend(e.i>>4,e.i%16,e.v);return}
+      if(e.started!=null){transportFrame=e.started;return}if(e.stats){voiceCount=e.count;peak=e.peak;meterFeed("pre",e.prePeak??e.peak);meterFeed("bus",e.busPeak??e.peak);meterFeed("post",e.peak);return}if(!running)return;if(e.i>=0){midiSend(e.i>>4,e.i%16,e.v);return}
       if (e.i === -2) {
         if (mode === 1) output?.send([248]);
         return;
@@ -2131,6 +2863,27 @@ let clips = [],
   dev = "",
   devices = [],
   beatGain = 85;
+// Export format, capture and latency controls (studio page).
+const EXPORT_FORMATS = [[16, true, "16-bit • TPDF dither"], [16, false, "16-bit • no dither"], [24, true, "24-bit • TPDF dither"], [32, false, "32-bit float"]];
+function soundPanel() {
+  let f = EXPORT_FORMATS.findIndex(([b, d]) => b === soundPrefs.bits && (b === 32 || d === soundPrefs.dither));
+  setTimeout(drawMeters);
+  return (
+    row(
+      sel(EXPORT_FORMATS.map((x) => x[2]), f, "soundPrefs.bits=EXPORT_FORMATS[x][0];soundPrefs.dither=EXPORT_FORMATS[x][1];storeSound()"),
+      sel(["Render 48 kHz", "Render at session " + (ctx?.sampleRate || "") + " Hz"], soundPrefs.rate === "session" ? 1 : 0, "setSound('rate',x?'session':'48000')"),
+      sel(["Overs: ask", "Overs: lower to -0.3 dBFS", "Overs: export as is"], ["ask", "reduce", "keep"].indexOf(soundPrefs.over), "setSound('over',['ask','reduce','keep'][x])"),
+    ) +
+    row(
+      btn("Calibrate latency", "calibrateLatency().catch(()=>{})"),
+      btn(soundPrefs.processing ? "Voice processing on" : "Voice processing off", "setSound('processing',!soundPrefs.processing)", soundPrefs.processing ? "on" : ""),
+      btn("Reset clip", "resetClips()"),
+    ) +
+    "<canvas id=meters style=\"width:100%;max-width:360px;height:64px\"></canvas><p>" +
+    (ctx ? latencyText() : "") +
+    " • IN input, PRE engine pre-master, BUS after master gain (before soft clip), OUT engine output.</p>"
+  );
+}
 function studio() {
   return (
     row(
@@ -2146,12 +2899,13 @@ function studio() {
     '<select id=devices onchange="dev=this.value"></select>' +
     slider("Beat level", beatGain, 0, 130, "beatGain=x") +
     row(btn("Listen mix", "audMix()"), btn("WAV mix", "mix()")) +
+    soundPanel() +
     vocals
       .map(
         (v, i) =>
           row(
             btn("Take " + (i + 1), "solo(" + i + ")"),
-            btn("Stem", "download(wav(pool[v.id]),'take-" + i + ".wav')"),
+            btn("Stem", "exportWav(pool[vocals[" + i + "].id],'take-" + i + ".wav')"),
             btn(
               v.mute ? "Unmute" : "Mute",
               "vocals[" + i + "].mute=!vocals[" + i + "].mute;render()",
@@ -2185,18 +2939,66 @@ async function inputs() {
     say(e.message);
   }
 }
-async function vocal() {
+// Vocal overdub. Lossless path: capture worklet stamps the context frame of
+// the first sample; the take is placed at first - roundTripLatency - transport
+// zero (engine-reported start frame). opts.source (tests) replaces the mic.
+let lastTake = null;
+async function vocal(opts = {}) {
   if (vrec) return;
+  init();
+  let stream = null;
   try {
     stop();
-    let stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        deviceId: dev ? { exact: dev } : undefined,
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
+    if (!opts.source) stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
+    let nch = stream?.getAudioTracks()[0]?.getSettings?.().channelCount === 1 || opts.mono ? 1 : 2,
+      node = await captureNode(nch);
+    if (!node) return vocalCompressed(stream);
+    let src = opts.source || ctx.createMediaStreamSource(stream),
+      lat = opts.source && opts.latencyFrames != null ? opts.latencyFrames : latencyFrames(stream),
+      fallback = null;
+    if (mon && stream) {
+      monitor = ctx.createMediaStreamSource(stream);
+      monitor.connect(ctx.destination);
+    }
+    let cap = startCapture(node, src, nch);
+    transportFrame = null;
+    vrec = {
+      state: "recording",
+      async stop() {
+        if (vrec?.state !== "recording") return;
+        vrec.state = "inactive";
+        let take = await cap.stop();
+        monitor?.disconnect();
+        stream?.getTracks().forEach((t) => t.stop());
+        stop();
+        vrec = null;
+        try {
+          if (take.channels[0].length < 256) throw Error("Take too short");
+          let zero = transportFrame ?? fallback ?? take.first,
+            ms = ((take.first - lat - zero) / ctx.sampleRate) * 1000;
+          edgeFades(take.channels);
+          vocals.push({ id: pool.push(toBuffer(take.channels)) - 1, gain: 85, ms: clamp(ms, -1000, 600000), mute: false });
+          lastTake = { first: take.first, zero, lat, ms, drops: take.drops, exact: transportFrame != null };
+          dirty = true;
+          say("Vocal take " + vocals.length + " ready • lossless • placed " + ms.toFixed(2) + " ms incl. " + ((lat / ctx.sampleRate) * 1000).toFixed(2) + " ms latency");
+        } catch (e) {
+          say(e.message);
+        }
+        render();
       },
-    });
+    };
+    await start();
+    fallback = engine ? Math.round(ctx.currentTime * ctx.sampleRate) : Math.round((history[0]?.[0] ?? ctx.currentTime) * ctx.sampleRate);
+    render();
+    say("Recording • lossless • Vocals → End take");
+  } catch (e) {
+    stream?.getTracks().forEach((t) => t.stop());
+    vrec = null;
+    say(e.message);
+  }
+}
+async function vocalCompressed(stream) {
+  try {
     let chunks = [],
       r = (vrec = new MediaRecorder(stream));
     if (mon) {
@@ -2248,18 +3050,39 @@ async function renderAudio(seconds) {
           .map((v) => pool[v.id].duration + v.ms / 1000),
       );
   if (total > 900) throw Error("Render in sections of 15 minutes or less");
-  let c = new OfflineAudioContext(2, Math.round(48000 * total), 48000);
-  if (c.audioWorklet) {
-    let url = processorURL();
-    await c.audioWorklet.addModule(url);
-    URL.revokeObjectURL(url);
-    let node = new AudioWorkletNode(c, "pulse53", { outputChannelCount: [2] }),
-      g = c.createGain();
-    g.gain.value = beatGain / 100;
-    node.connect(g).connect(window.ELIPlugins?.printTarget?.(c)||c.destination);
-    syncEngine(node, []);
-    node.port.postMessage({ start: true });
-  } else {
+  let rate = exportRate();
+  for (let attempt = 0; ; attempt++) {
+    let c = new OfflineAudioContext(2, Math.round(rate * total), rate), started = null;
+    if (c.audioWorklet) {
+      let url = processorURL();
+      await c.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      let node = new AudioWorkletNode(c, "pulse53", { outputChannelCount: [2] }),
+        g = c.createGain();
+      g.gain.value = beatGain / 100;
+      node.connect(g).connect(window.ELIPlugins?.printTarget?.(c)||c.destination);
+      node.port.onmessage = ({ data }) => { if (data && data.started != null && started == null) started = data.started; };
+      syncEngine(node, []);
+      node.port.postMessage({ start: true, notifyStart: true });
+      // Port messages reach the worklet asynchronously; without this hold the
+      // offline render could run its first quanta (or all of a short render)
+      // before the pads and start arrive. Hold frame 0 until they are delivered.
+      c.suspend(0).then(() => new Promise((r) => setTimeout(r, 20 * 4 ** attempt))).then(() => c.resume());
+    }
+    renderRest(c, chain, total);
+    let out = await c.startRendering();
+    if (!c.audioWorklet) return out;
+    for (let i = 0; started == null && i < 50; i++) await new Promise((r) => setTimeout(r, 4));
+    if (started === 0 || attempt >= 3) {
+      if (started !== 0) console.warn("ELI render: beat engine started at frame", started);
+      lastRender = { started, attempt };
+      return out;
+    }
+  }
+}
+let lastRender = null;
+function renderRest(c, chain, total) {
+  if (!c.audioWorklet) {
     let t = 0;
     while (t < total)
       for (let k of chain)
@@ -2282,13 +3105,12 @@ async function renderAudio(seconds) {
       s.connect(g).connect(c.destination);
       s.start(Math.max(0, v.ms / 1000), Math.max(0, -v.ms / 1000));
     }
-  return c.startRendering();
 }
 async function mix() {
   init();
   try {
     say("Rendering mix…");
-    download(wav(await renderAudio()), "ELI-" + bpm + ".wav");
+    exportWav(await renderAudio(), "ELI-" + bpm + ".wav");
     say("WAV exported");
   } catch (e) {
     say(e.message);
