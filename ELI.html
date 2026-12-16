@@ -1479,9 +1479,10 @@ async function disk(action) {
     }
     if (action === "suggest") {
       say("Asking local Ollama…");
-      proposal = await api("suggest", { name: projectName });
+      const answer = await api("suggest", { name: projectName });
+      proposal = { threshold: answer.threshold, gap: answer.gap };
       say(
-        "Suggested sensitivity " +
+        (answer.fallback ? "Local defaults: sensitivity " : "Suggested sensitivity ") +
           proposal.threshold +
           "%, gap " +
           proposal.gap +
