@@ -33,6 +33,10 @@ def respond(route):
     if path.startswith("/assets/") and (root / "assets" / Path(path).name).is_file():
         return route.fulfill(path=root / "assets" / Path(path).name)
     if path == "/api/plan":
+        if state.get("beta"):
+            return route.fulfill(json=dict(ready=False, active=state["active"], customer=False,
+                tracks=64 if state["active"] else 16, plan="beta", beta={"enabled":True},
+                expires=1893456000 if state["active"] else 1, plans=[]))
         return route.fulfill(json=dict(ready=True, active=state["active"], customer=state["customer"],
             tracks=64 if state["active"] else 16, plan="year" if state["active"] else None,
             plans=[dict(id="year", amount=3900, currency="usd", interval="year")]))
@@ -120,6 +124,7 @@ with sync_playwright() as pw:
     projects[pid].append(projects[pid][-1])
     click("Save to cloud")
     status("Cloud changed to revision 2")
+    expect(page.locator('[data-badge="cloud"]')).to_contain_text("Conflict")
     shot("cloud-conflict")
     click("Overwrite cloud")
     status("Saved to cloud · Revision 3")
@@ -143,6 +148,9 @@ with sync_playwright() as pw:
     page.evaluate("Object.defineProperty(navigator,'onLine',{value:false,configurable:true})")
     click("Save to cloud")
     status("Retrying")
+    click("Close")
+    expect(page.locator('[data-badge="cloud"]')).to_contain_text("Retrying")
+    click("Cloud")
     click("Cancel")
     status("cancelled")
     page.evaluate("delete navigator.onLine")
@@ -172,6 +180,22 @@ with sync_playwright() as pw:
     shot("cloud-free")
     click("Upgrade")
     expect(page.locator("#plans")).to_be_visible()
+    # A beta claim is a project tenant, not a Stripe customer. Use a fresh store.
+    projects.clear()
+    state.update(beta=True,active=True)
+    launch()
+    click("Cloud")
+    click("Save to cloud")
+    status("Saved to cloud · Revision 1")
+    expect(page.locator('[data-badge="cloud"]')).to_contain_text("Uploaded revision 1")
+    state.update(active=False)
+    launch()
+    click("Cloud")
+    expect(page.locator(".cloudProject")).to_have_count(1)
+    assert not page.get_by_text("Save to cloud",exact=True).count()
+    with page.expect_download() as download:
+        click("Download")
+    assert download.value.suggested_filename.endswith(".pulse")
     assert not errors, errors
     browser.close()
-    print("Cloud: local isolation, playback, local-first save, conflicts, retry, cancel, revisions, lapsed and free passed")
+    print("Cloud: local isolation, playback, save, conflicts, retry, cancel, badges, revisions, beta, lapsed and free passed")
