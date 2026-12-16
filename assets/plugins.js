@@ -546,7 +546,7 @@
     const thr = Math.max(peak * 1e-4, 1e-7)
     for (const a of data) for (let i = a.length - 1; i > last; i--) if (Math.abs(a[i]) > thr) { last = i; break }
     const fadeOut = Math.round(0.006 * buf.sampleRate), fadeIn = Math.round(0.002 * buf.sampleRate)
-    const len = Math.min(buf.length, Math.max(last + fadeOut + 1, fadeIn + fadeOut + 64)), scale = target && peak > 0 ? target / peak : 1
+    const len = Math.min(buf.length, Math.max(last + fadeOut + 1, fadeIn + fadeOut + 64)), scale = !(peak > 0) ? 1 : target > 0 ? target / peak : target < 0 && peak > -target ? -target / peak : 1 // target < 0: ceiling only
     const out = c.createBuffer(ch, len, buf.sampleRate)
     data.forEach((a, j) => {
       const b = a.slice(0, len)
@@ -611,7 +611,7 @@
     const total = Math.min(4.5, Math.max(...events.map(([t], i) => t + bufs[i].duration)))
     const c = new OfflineAudioContext(2, Math.ceil(total * SR), SR)
     events.forEach(([t], i) => { const s = src(c, bufs[i]); s.connect(gain(c, drum ? 1 : 0.6)).connect(c.destination); s.start(t) })
-    return finish(c, await c.startRendering(), 0)
+    return finish(c, await c.startRendering(), -HEAD) // overlapping notes never exceed the instrument ceiling
   }
   let loopCache = null
   async function testLoop() { // built-in effect test signal: kick, hats, snare and a bass/chord figure
@@ -667,7 +667,7 @@
 .ep-knobs label{display:flex;flex-direction:column;font:12px system-ui;color:#cfe5e0}.ep-knobs label output{color:#ffb95b;font:12px monospace}
 .ep-knobs input[type=range]{min-height:30px;padding:0;width:100%;accent-color:#f3a057}
 .ep-rack{display:flex;flex-direction:column;gap:4px;border:1px dashed #45616a;border-radius:6px;padding:6px}.ep-rack .ep-bar span{flex:1;min-width:110px}
-.ep-note{font-size:12px;color:#b9d7d2}.eplug button[disabled]{opacity:.45;cursor:not-allowed}
+.eplug [hidden]{display:none!important}.ep-note{font-size:12px;color:#b9d7d2}.eplug button[disabled]{opacity:.45;cursor:not-allowed}
 @media(max-width:710px){.ep-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.ep-knobs{grid-template-columns:1fr 1fr}}`
   let state = null
   const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e[k] = v; else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); e.append(...kids.filter(Boolean)); return e }
@@ -845,7 +845,8 @@
           buf = await applyEffect(def, v, input, host.bpm())
         }
       } else {
-        const bytes = new Uint8Array(await (await fetch(host.asset('plugins/preview/' + m.id + '.bin'))).arrayBuffer()), d = adpcm(bytes)
+        const r = await fetch(host.asset('plugins/preview/' + m.id + '.bin')); if (!r.ok) throw Error('clip not found')
+        const d = adpcm(new Uint8Array(await r.arrayBuffer()))
         buf = ctx.createBuffer(1, d.data.length, d.rate); buf.copyToChannel(d.data, 0)
       }
     } catch (e) { host.say('Preview unavailable • ' + e.message); return }
