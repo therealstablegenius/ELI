@@ -6,11 +6,36 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from './build.mjs'
+import { build, validatePublic } from './build.mjs'
 import { assertApexOnly, buildDomainConfig, parseJsonc } from './domain.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(here, '..')
+const hasFullSource = existsSync(join(repoRoot, 'ELI.html')) && existsSync(join(repoRoot, 'assets'))
+
+function seedAssets(destAssets) {
+  if (hasFullSource) {
+    cpSync(join(repoRoot, 'assets'), destAssets, { recursive: true })
+    return
+  }
+  mkdirSync(destAssets, { recursive: true })
+  writeFileSync(join(destAssets, 'fflate.js'), '/* synthetic fflate */\n')
+  writeFileSync(join(destAssets, 'fflate-LICENSE.txt'), 'MIT License\n')
+  for (let i = 0; i < 4; i++) {
+    writeFileSync(join(destAssets, `panel${i}.webp`), `RIFFpanel${i}`)
+  }
+}
+
+function seedEliHtml(destHtml) {
+  if (hasFullSource) {
+    cpSync(join(repoRoot, 'ELI.html'), destHtml)
+    return
+  }
+  writeFileSync(
+    destHtml,
+    `<!doctype html><meta charset=utf-8><script src="assets/fflate.js"></script><script>function skin(i){document.body.style.setProperty('--skin','url("assets/panel'+i+'.webp")');}</script>`,
+  )
+}
 
 function snapshotDir(dir, relPrefix = '') {
   const map = new Map()
@@ -52,12 +77,17 @@ function parseHeaderBlocks(text) {
 
 const tmpRoot = mkdtempSync(join(tmpdir(), 'eli-build-test-'))
 try {
-  // 1. Copy repo ELI.html and assets/ into a temp workspace and run build twice.
+  // 0. If running inside a standalone packaged Cloudflare ZIP (no ../ELI.html), validate packaged public/.
+  if (!hasFullSource) {
+    validatePublic(join(here, 'public'))
+  }
+
+  // 1. Copy ELI.html and assets/ into a temp workspace and run build twice.
   const work1 = join(tmpRoot, 'run1')
   const cf1 = join(work1, 'cloudflare')
   mkdirSync(cf1, { recursive: true })
-  cpSync(join(repoRoot, 'ELI.html'), join(work1, 'ELI.html'))
-  cpSync(join(repoRoot, 'assets'), join(work1, 'assets'), { recursive: true })
+  seedEliHtml(join(work1, 'ELI.html'))
+  seedAssets(join(work1, 'assets'))
 
   const res1 = build(cf1)
   assert.equal(res1.mode, 'built')
@@ -123,8 +153,8 @@ try {
   const work2 = join(tmpRoot, 'run2')
   const cf2 = join(work2, 'cloudflare')
   mkdirSync(cf2, { recursive: true })
-  cpSync(join(repoRoot, 'ELI.html'), join(work2, 'ELI.html'))
-  cpSync(join(repoRoot, 'assets'), join(work2, 'assets'), { recursive: true })
+  seedEliHtml(join(work2, 'ELI.html'))
+  seedAssets(join(work2, 'assets'))
   build(cf2)
   const snap2 = snapshotDir(join(cf2, 'public'))
   assert.deepEqual([...snap1.entries()], [...snap2.entries()], 'Build output is not deterministic across runs')
@@ -138,7 +168,7 @@ try {
   const workLazy = join(tmpRoot, 'lazy')
   const cfLazy = join(workLazy, 'cloudflare')
   mkdirSync(cfLazy, { recursive: true })
-  cpSync(join(repoRoot, 'assets'), join(workLazy, 'assets'), { recursive: true })
+  seedAssets(join(workLazy, 'assets'))
   writeFileSync(
     join(workLazy, 'ELI.html'),
     "<!doctype html><meta charset=utf-8><script>const ASSETS={fflate:'assets/fflate.js',panels:['assets/panel0.webp','assets/panel1.webp','assets/panel2.webp','assets/panel3.webp']};</script>",
@@ -159,22 +189,22 @@ try {
   const workBadRef = join(tmpRoot, 'bad-ref')
   const cfBadRef = join(workBadRef, 'cloudflare')
   mkdirSync(cfBadRef, { recursive: true })
-  cpSync(join(repoRoot, 'assets'), join(workBadRef, 'assets'), { recursive: true })
+  seedAssets(join(workBadRef, 'assets'))
   writeFileSync(join(workBadRef, 'ELI.html'), '<!doctype html><meta charset=utf-8><script src="assets/nope.js"></script>')
   assert.throws(() => build(cfBadRef), /Unresolved asset reference/)
 
   const workBadDyn = join(tmpRoot, 'bad-dyn')
   const cfBadDyn = join(workBadDyn, 'cloudflare')
   mkdirSync(cfBadDyn, { recursive: true })
-  cpSync(join(repoRoot, 'assets'), join(workBadDyn, 'assets'), { recursive: true })
+  seedAssets(join(workBadDyn, 'assets'))
   writeFileSync(join(workBadDyn, 'ELI.html'), "<!doctype html><meta charset=utf-8><script>const p='assets/img'+n+'.png'</script>")
   assert.throws(() => build(cfBadDyn), /unsupported dynamic assets\//)
 
   const workBadFile = join(tmpRoot, 'bad-file')
   const cfBadFile = join(workBadFile, 'cloudflare')
   mkdirSync(cfBadFile, { recursive: true })
-  cpSync(join(repoRoot, 'ELI.html'), join(workBadFile, 'ELI.html'))
-  cpSync(join(repoRoot, 'assets'), join(workBadFile, 'assets'), { recursive: true })
+  seedEliHtml(join(workBadFile, 'ELI.html'))
+  seedAssets(join(workBadFile, 'assets'))
   writeFileSync(join(workBadFile, 'assets', '.env'), 'SECRET=1\n')
   assert.throws(() => build(cfBadFile), /disallowed file/i)
 
@@ -183,7 +213,7 @@ try {
   const cfPaid = join(workPaid, 'cloudflare')
   mkdirSync(join(workPaid, 'assets', 'plugins'), { recursive: true })
   mkdirSync(cfPaid, { recursive: true })
-  cpSync(join(repoRoot, 'assets'), join(workPaid, 'assets'), { recursive: true })
+  seedAssets(join(workPaid, 'assets'))
   writeFileSync(join(workPaid, 'assets', 'plugins.js'), 'export const load = () => window.eliAsset("plugins/catalog.json")\n')
   writeFileSync(join(workPaid, 'assets', 'cloud.js'), 'export const workerUrl = import.meta.url\n')
   writeFileSync(join(workPaid, 'assets', 'plugins', 'catalog.json'), JSON.stringify({ packs: ['free', 'studio'] }))
