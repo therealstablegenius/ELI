@@ -1,0 +1,73 @@
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: cloudflare/.node-version
+          cache: npm
+          cache-dependency-path: cloudflare/package-lock.json
+      - name: Python syntax
+        run: python -m compileall -q .
+      - name: Python unit tests
+        run: PYTHONPATH=. python -m unittest tests/test_ledger.py tests/test_aws_sync.py
+      - name: Sequencer clock
+        run: node tests/clock.cjs
+      - name: Worker tests and Wrangler dry run
+        working-directory: cloudflare
+        run: |
+          npm ci
+          npm test
+          npm run check
+
+  deploy:
+    # Publishes to workers.dev only from main, and only once the Cloudflare secrets exist.
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check Cloudflare secrets
+        id: secrets
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not set. Skipping deploy."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version-file: cloudflare/.node-version
+          cache: npm
+          cache-dependency-path: cloudflare/package-lock.json
+      - name: Deploy to Cloudflare Workers
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: cloudflare
+        run: |
+          npm ci
+          npm run publish:eli

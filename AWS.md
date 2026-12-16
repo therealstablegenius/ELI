@@ -14,15 +14,15 @@ export ELI_BUCKET=your-private-bucket
 ELI_AWS=1 python3 eli_aws_sync.py run
 ```
 
-The worker uploads selected project assets under tenants/TENANT/projects/PROJECT/archives/JOB_ID/ and writes a SHA-256 manifest last. Receipts go to receipts/. Failed jobs remain queued. Inspect remote status before retrying because an interrupted submission may have succeeded. This is one-way archive upload. Download the prefix to a fresh folder and check hashes before opening a restored project.
+The worker uploads selected project assets (JSON, WAV, FLAC, MP3, video and EDL files) under tenants/TENANT/projects/PROJECT/archives/JOB_ID/ and writes a SHA-256 manifest last. Receipts go to receipts/. Each job is claimed by moving it to outbox/working/, so two workers never send the same job. A failed job moves to outbox/failed/ with its error and the run continues with the next job; the command exits with status 1 when any job failed. Move a file back to outbox/ to retry it. A file left in outbox/working/ means a run was interrupted or another worker is busy. Inspect remote status before moving it back because an interrupted submission may have succeeded. This is one-way archive upload. Download the prefix to a fresh folder and check hashes before opening a restored project.
 
 Queue extra jobs with `python3 eli_aws_sync.py queue Session SERVICE [ARGUMENT]`. These adapters require your existing infrastructure and have not been exercised against live AWS.
 
 | Service | Configuration |
 | --- | --- |
 | s3 | ELI_BUCKET, default service |
-| batch | ELI_QUEUE and ELI_JOB, pass the uploaded S3 URI as argument. Job definition consumes the project parameter. |
-| mediaconvert | ELI_ROLE and path to a reviewed MediaConvert settings JSON as argument |
+| batch | ELI_QUEUE and ELI_JOB, pass the uploaded S3 URI under the project prefix as argument. Job definition consumes the project parameter. |
+| mediaconvert | ELI_ROLE and path to a reviewed MediaConvert settings JSON as argument. Every s3:// input and destination must sit under the project prefix. |
 | events | Default EventBridge bus |
 | dynamo | ELI_TABLE with string primary key id |
 | lambda | ELI_FUNCTION, asynchronous event |

@@ -56,7 +56,7 @@ The manifest project.json points to content-addressed samples, patterns, chop_ma
 
 The worklet in engine/v53.js is embedded in ELI.html for standalone use. Keep both synchronized when editing. It uses 64 voices, a 480 PPQN sample clock and 96 PPQN swing rounding. Browser sample rate and buffer size are device-dependent. MIDI and capture use browser callbacks. Compatibility playback without the worklet and external clock follow have reduced sequencing and mixer features. Full MIDI automation, native DAW plugins, wireless camera control, cloud identity and cross-device conflict merging are outside this build.
 
-Run `node tests/clock.cjs` to check six bars of timing. Run `bash tests/smoke.sh` on Linux with FFmpeg, Python Playwright and CHROME set to your Chromium executable. Use an unused port 8753. This creates temporary synthetic footage and simulated input. Physical Waveshare, Pi latency, real MIDI, Apple, Android, Ollama and live AWS remain unverified.
+Run `node tests/clock.cjs` to check six bars of timing and `PYTHONPATH=. python3 -m unittest tests/test_ledger.py tests/test_aws_sync.py` for the ledger and cloud outbox. GitHub Actions runs these on every push. Run `bash tests/smoke.sh` on Linux with FFmpeg, Python Playwright and CHROME set to your Chromium executable. Use an unused port 8753. This creates temporary synthetic footage and simulated input. Physical Waveshare, Pi latency, real MIDI, Apple, Android, Ollama and live AWS remain unverified.
 
 ## Topics
 
