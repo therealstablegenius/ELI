@@ -1,34 +1,125 @@
-import json, urllib.request, os
+"""Bounded, opt-in chop advice. No samples or project data are sent."""
+
+import http.client
+import ipaddress
+import json
+import os
+import threading
+from urllib.parse import urlsplit
 from core.axiom0_kernel import proposal
 
+DEFAULTS = {"threshold": 15, "gap": 80, "fallback": True}
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["threshold", "gap"],
+    "properties": {
+        "threshold": {"type": "integer", "minimum": 5, "maximum": 85},
+        "gap": {"type": "integer", "minimum": 40, "maximum": 600},
+    },
+}
+MAX_BYTES = 65536
+CONNECT_TIMEOUT = 0.5
+READ_TIMEOUT = 3
+DEADLINE = 4
+_slot = threading.BoundedSemaphore()
 
-def suggest():
-    try:
-        from pydantic import BaseModel, Field, ConfigDict
-    except ImportError:
-        raise ValueError(
-            "Install Pydantic 2 for Ollama. Manual controls remain available."
-        )
 
-    class ChopProposal(BaseModel):
-        model_config = ConfigDict(strict=True, extra="forbid")
-        threshold: int = Field(ge=5, le=85)
-        gap: int = Field(ge=40, le=600)
+def _connection():
+    url = urlsplit(os.getenv("ELI_OLLAMA_HOST", "http://127.0.0.1:11434"))
+    if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
+            or url.query or url.fragment or url.path not in ("", "/") or url.port == 0):
+        raise ValueError("Invalid Ollama origin")
+    host = url.hostname
+    if os.getenv("ELI_OLLAMA_ALLOW_REMOTE") != "1":
+        if host == "localhost":
+            host = "127.0.0.1"
+        address = ipaddress.ip_address(host)
+        if not address.is_loopback or "%" in host:
+            raise ValueError("Ollama must be local")
+        host = str(address)
+    # Direct connections only: ignore proxy environment and never follow redirects.
+    cls = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+    return cls(host, url.port or 11434, timeout=CONNECT_TIMEOUT)
 
-    schema = ChopProposal.model_json_schema()
+
+def _unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Duplicate key")
+    return obj
+
+
+def _invalid(value):
+    raise ValueError("Nonfinite number")
+
+
+def _parse(data):
+    return json.loads(data, object_pairs_hook=_unique, parse_constant=_invalid)
+
+
+def _generate():
     payload = {
         "model": os.getenv("ELI_MODEL", "llama3.2"),
-        "format": schema,
+        "format": SCHEMA,
         "options": {"temperature": 0},
         "stream": False,
         "prompt": "Propose RMS threshold percent and minimum gap in milliseconds for a drum break. Return threshold and gap only.",
     }
-    req = urllib.request.Request(
-        "http://127.0.0.1:11434/api/generate",
-        json.dumps(payload).encode(),
-        {"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return proposal(
-            ChopProposal.model_validate_json(json.load(r)["response"]).model_dump()
-        )
+    conn = _connection()
+    try:
+        conn.connect()
+        conn.sock.settimeout(READ_TIMEOUT)
+        conn.request("POST", "/api/generate", json.dumps(payload).encode(),
+                     {"Content-Type": "application/json"})
+        with conn.getresponse() as response:
+            if response.status != 200:
+                raise ValueError("Generation failed")
+            data = response.read(MAX_BYTES + 1)
+            if len(data) > MAX_BYTES:
+                raise ValueError("Reply too large")
+    finally:
+        conn.close()
+    reply = _parse(data)
+    if "error" in reply or reply.get("done") is False:
+        raise ValueError("Incomplete generation")
+    values = _parse(reply["response"])
+    if not isinstance(values, dict):
+        raise ValueError("Expected an object")
+    proposal(values)
+    try:
+        from pydantic import BaseModel, ConfigDict, Field
+    except ImportError:
+        return values
+    if hasattr(BaseModel, "model_validate"):
+        class ChopProposal(BaseModel):
+            model_config = ConfigDict(strict=True, extra="forbid")
+            threshold: int = Field(ge=5, le=85)
+            gap: int = Field(ge=40, le=600)
+
+        ChopProposal.model_validate(values)
+    return values
+
+
+def suggest():
+    """At most one generation in flight, even for a slow trickle or DNS stall."""
+    if not _slot.acquire(blocking=False):
+        return DEFAULTS.copy()
+    results = []
+
+    def generate():
+        try:
+            results.append(dict(_generate(), fallback=False))
+        except Exception:
+            pass  # Never expose model output, prompts or transport details.
+        finally:
+            _slot.release()
+
+    try:
+        worker = threading.Thread(target=generate, daemon=True)
+        worker.start()
+    except Exception:
+        _slot.release()
+        return DEFAULTS.copy()
+    worker.join(DEADLINE)
+    return results[0] if results else DEFAULTS.copy()
