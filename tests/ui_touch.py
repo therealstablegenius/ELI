@@ -89,6 +89,10 @@ with sync_playwright() as pw:
     assert sorted(h[0] for h in t.evaluate("__hits")) == [0, 9], ("multi-touch", t.evaluate("__hits"))
     ta = t.evaluate("[getComputedStyle(document.querySelector('#pads')).touchAction, getComputedStyle(document.querySelector('#p0')).touchAction, getComputedStyle(document.querySelector('header button')).touchAction]")
     assert ta == ["none", "none", "manipulation"], ta
+    # Plugins tab (index 13, from peer/plugin-rack): its own container; a missing plugins.js is reported, not thrown.
+    t.evaluate("switchTo(13)"); t.wait_for_timeout(300)
+    assert t.evaluate("document.querySelectorAll('nav button').length===14 && $('panel').hidden && !$('plugrack').hidden")
+    t.evaluate("switchTo(0)"); assert t.evaluate("!$('panel').hidden && $('plugrack').hidden")
     c.close()
     print("PASS one trigger path: mouse, two-finger touch, key, Enter on a focused pad and MIDI each fire hit() once")
 
@@ -96,7 +100,7 @@ with sync_playwright() as pw:
     for vp in ((390, 844), (1024, 600)):
         c, t = new(vp, has_touch=True, is_mobile=True)
         assert t.evaluate("matchMedia('(pointer:coarse)').matches")
-        for tab in (0, 3, 7, 11):
+        for tab in (0, 3, 7, 11, 13):
             t.evaluate(f"switchTo({tab})")
             small = t.evaluate("""[...document.querySelectorAll('header button,nav button,.rail button,#banks button,#banks select,article button,article select,#pads button')]
               .filter(e=>e.offsetParent&&!e.closest('#matrix,#plans')).map(e=>[e.textContent.trim().slice(0,20),e.getBoundingClientRect().height]).filter(x=>x[1]<43.5)""")
