@@ -62,6 +62,10 @@ def check(url, browser):
         expect(p.locator('.pricing')).to_contain_text('Founder lifetime')
         expect(p.locator('#wakeBtn')).to_be_visible()
         expect(p.locator('#demoBtn')).to_be_visible()
+        p.evaluate('switchTo(0)')
+        expect(p.locator('#panel')).to_contain_text('Timing correct')
+        q=p.evaluate('timingCorrect=8;quant=100;patterns[pattern][0][1]=100;quantizePattern();patterns[pattern][0][0]+patterns[pattern][0][2]')
+        assert q>0, q
         p.evaluate('switchTo(14)')
         expect(p.locator('#panel')).to_contain_text('User manual')
         p.evaluate('switchTo(15)')
