@@ -38,6 +38,23 @@ class Timebase(unittest.TestCase):
                 )
 
     def test_frame_rounding(self):
+        for alias, n in (
+            (23.976, 24),
+            (29.97, 30),
+            (47.952, 48),
+            (59.94, 60),
+            (119.88, 120),
+        ):
+            self.assertEqual(clock.fps_rational(alias), Fraction(n * 1000, 1001))
+            self.assertEqual(
+                clock.fps_rational(n * 1000 / 1001), Fraction(n * 1000, 1001)
+            )
+        self.assertEqual(clock.fps_rational(29.971), Fraction(29971, 1000))
+        self.assertEqual(clock.fps_rational(23.98), Fraction(1199, 50))
+        # Do not double-round an edit point by way of a sample deadline.
+        self.assertEqual(clock.ticks_to_frames(3273, 137, 480, 29.97), 89)
+        sample = clock.ticks_to_samples(3273, 44100, 137, 480)
+        self.assertEqual(clock.samples_to_frames(sample, 44100, 29.97), 90)
         self.assertEqual(clock.samples_to_frames(800, 48000, 30), 1)
         self.assertEqual(clock.samples_to_frames(799, 48000, 30), 0)
         self.assertEqual(clock.seconds_to_frames(0.05, 30), 2)

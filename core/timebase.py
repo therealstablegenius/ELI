@@ -8,6 +8,20 @@ original tick, not a previously rounded sample, when targeting a video frame.
 from fractions import Fraction
 from math import ceil, floor
 
+# JSON spellings of the three-decimal aliases and the exact JS expression
+# n*1000/1001. Avoid float arithmetic and fuzzy ranges that swallow 29.971.
+_NTSC = {
+    alias: Fraction(n * 1000, 1001)
+    for n, aliases in (
+        (24, ("23.976", "23.976023976023978")),
+        (30, ("29.97", "29.97002997002997")),
+        (48, ("47.952", "47.952047952047955")),
+        (60, ("59.94", "59.94005994005994")),
+        (120, ("119.88", "119.88011988011988")),
+    )
+    for alias in aliases
+}
+
 
 def _number(value):
     # Interpret JSON decimals as written, not the float's binary expansion.
@@ -24,8 +38,8 @@ def _rate(value):
 def fps_rational(fps, denominator=1):
     if isinstance(fps, (list, tuple)):
         fps, denominator = fps
-    if denominator == 1 and str(fps) in ("23.976", "29.97"):
-        return Fraction(24000 if str(fps) == "23.976" else 30000, 1001)
+    if denominator == 1 and str(fps) in _NTSC:
+        return _NTSC[str(fps)]
     return _rate(fps) / _rate(denominator)
 
 
