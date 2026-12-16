@@ -1,0 +1,70 @@
+name: ELI public release check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["checks/eli-public"]
+
+permissions: {}
+
+jobs:
+  visitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify the public workstation without signing in
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import http.client, json, os, ssl, urllib.parse
+
+          def note(message):
+              print("ELI check | " + message)
+              with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary:
+                  print("- " + message, file=summary)
+
+          def get(path, limit):
+              # No cookies, redirects, credentials or response bodies in the logs.
+              c = http.client.HTTPSConnection("eliworkstation.com",timeout=12,context=ssl.create_default_context())
+              try:
+                  c.request("GET",path,headers={"User-Agent":"ELI-Release-Check/1.0","Cache-Control":"no-cache"})
+                  r = c.getresponse()
+                  note(path + " returned HTTP " + str(r.status))
+                  if 300 <= r.status < 400:
+                      dest = urllib.parse.urlsplit(r.getheader("Location","")).hostname or ""
+                      note("Cloudflare Access sign-in required." if dest.endswith(".cloudflareaccess.com") else "Visitor redirected. Check the domain configuration.")
+                      return None
+                  if r.status != 200:
+                      return None
+                  data = r.read(limit+1)
+                  if len(data)>limit:
+                      return None
+                  return data
+              finally:
+                  c.close()
+
+          html = get("/", 1000000)
+          if not html or b"ELI V53" not in html or not (b"id=pads" in html or b'id="pads"' in html):
+              raise SystemExit("The anonymous request could not reach the ELI workstation.")
+          note("Workstation and pad controls visible to an anonymous visitor.")
+          cover = b'id="enterStudio"' in html and b"assets/launcher.78054d2e.js" in html
+          note("Verified the release launcher from 8c1932c." if cover else "The release launcher from 8c1932c is absent.")
+          def read_api(path):
+              body = get(path, 64000)
+              if body is None:
+                  return {}
+              try:
+                  obj = json.loads(body)
+                  return obj if isinstance(obj,dict) else {}
+              except (ValueError, UnicodeError):
+                  return {}
+          plan = read_api("/api/plan")
+          library = read_api("/api/library")
+          free = plan.get("tracks")==16
+          note("Free plan returns 16 tracks." if free else "Free plan did not return 16 tracks.")
+          note("Checkout catalog present." if plan.get("ready") and plan.get("plans") else "No public checkout catalog.")
+          enabled = library.get("enabled") is True and library.get("signedIn") is False
+          note("Free library is available and signed out." if enabled else "Free library not verified.")
+          if not (free and cover and enabled):
+              print("::warning::ELI beta is reachable but the combined release is unverified.")
+          PY
