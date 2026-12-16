@@ -16,9 +16,9 @@ export async function handleProjects(req, env, url, account, {json}) {
   const fail = (status, error) => reply({error}, status)
   const bucket = env.PROJECTS
   if (!bucket) return fail(501, 'Cloud projects are not enabled')
-  // The Worker resolves both identities. A beta pass and a Stripe subscription
-  // never share a namespace, even when their customer suffixes match.
-  const beta = /^beta_[0-9A-F]{10}$/.test(account?.customer)
+  // Only the Worker can resolve identity. A beta invitation may be shared;
+  // require the complete per-claim tenant, never just the invitation ID.
+  const beta = /^beta_[0-9A-F]{10}_[0-9A-F]{32}$/.test(account?.customer)
   if (!beta && !/^cus_[A-Za-z0-9]{1,128}$/.test(account?.customer)) return fail(401, 'Sign in to Studio')
   const route = /^\/api\/projects(?:\/([a-zA-Z0-9_-]{1,64})(\/revisions)?)?$/.exec(url.pathname)
   if (!route) return fail(404, 'Unknown project route')

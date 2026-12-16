@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import {createHmac} from 'node:crypto'
 import {registerHooks} from 'node:module'
-import worker, {restoreKey, stripe} from './worker.mjs'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+import worker, {mintBeta, restoreKey, stripe} from './worker.mjs'
 import {amounts, products, register, webhookURL, matches, revoke} from './setup.mjs'
 
 const origin = 'https://studio.test'
@@ -181,6 +183,124 @@ for (const path of ['checkout','portal','key','restore','signout','webhook',back
   assert.deepEqual(await get(path,503), {error:'Billing disabled'})
 assert.equal(requests,0)
 
+// Exercise the real beta CLI with a local fake Wrangler. Never run a deployment.
+const licenseSecret = 'beta-fixture-'.repeat(4)
+const runBeta = (viaEnv,install=false,existing=false,rotate=false) => {
+  const stub = [
+    "import child from 'node:child_process'; import {syncBuiltinESMExports} from 'node:module'",
+    "import {pathToFileURL} from 'node:url'; import assert from 'node:assert/strict'",
+    "const expected = process.env.ELI_LICENSE_SECRET",
+    "child.spawnSync = (_, args, options) => {",
+    "assert.equal(options.env.ELI_LICENSE_SECRET,undefined)",
+    "if (args[2] === 'list') {",
+    "assert.deepEqual(args.slice(1),['secret','list','--format','json'])",
+    "return {status:0,stdout:JSON.stringify(" + (existing ? "[{name:'ELI_LICENSE_SECRET'}]" : "[]") + ")} }",
+    "assert.deepEqual(args.slice(1,3), ['secret','put'])",
+    "console.log('Mock put:',args[3])",
+    "assert.equal(options.input,args[3]==='ELI_LICENSE_SECRET'?expected:'1')",
+    "return {status:0} }",
+    "syncBuiltinESMExports(); await import(pathToFileURL(process.argv[1]).href)"
+  ].join('\n')
+  const result = spawnSync(process.execPath, ['--input-type=module','-e',stub,
+    fileURLToPath(new URL('./setup.mjs',import.meta.url)), 'beta','--host',origin,'--count','2','--days','3',
+    ...(install ? ['--install'] : []), ...(rotate ? ['--rotate-secret'] : [])], {
+    env:viaEnv ? {ELI_LICENSE_SECRET:licenseSecret} : {}, input:viaEnv ? '' : licenseSecret+'\n', encoding:'utf8'
+  })
+  assert.equal((result.stdout+result.stderr).includes(licenseSecret),false)
+  if (existing && !rotate) {
+    assert.equal(result.status,1)
+    assert.match(result.stderr,/ELI_LICENSE_SECRET already exists/)
+    assert.equal(result.stdout,'')
+    return
+  }
+  assert.equal(result.status,0,result.stderr)
+  if (existing && rotate) assert.match(result.stderr,/WARNING: REPLACING ELI_LICENSE_SECRET/)
+  assert.equal(result.stdout.includes('Saved ELI_LICENSE_SECRET'),install)
+  assert.equal(result.stdout.includes('Saved ELI_BETA'),install)
+  const lines = result.stdout.split('\n').filter(line => line.startsWith('ID:'))
+  assert.equal(lines.length,2)
+  for (const line of lines) {
+    const [,id,,date,,code,,url] = line.split(' ')
+    assert.match(id,/^[A-F0-9]{10}$/)
+    assert.ok(Date.parse(date) >= Date.now() + 3*86400000 - 1000)
+    assert.match(code,/^ELIB-[A-Z2-7]{12}-[A-F0-9]{24}$/)
+    assert.equal(url,origin+'/?beta='+code)
+  }
+}
+runBeta(false)
+runBeta(true,true)
+runBeta(true,true,true)
+runBeta(true,true,true,true)
+const beta = await mintBeta(licenseSecret,7)
+const betaBody = {code:beta.code}
+await send('beta',404,'',betaBody)
+Object.assign(env,{ELI_BETA:'1',ELI_LICENSE_SECRET:licenseSecret})
+assert.deepEqual((await get('plan')).beta,{enabled:true})
+await send('beta',403,'',betaBody,{Origin:'https://elsewhere.test'})
+await send('beta',403,'',{code:beta.code.slice(0,-1)+(beta.code.endsWith('A')?'B':'A')})
+await send('beta',403,'',{code:(await mintBeta(licenseSecret+'x',7)).code})
+const redeemed = await send('beta',200,'',{code:beta.code.toLowerCase().replaceAll('-',' ')})
+const betaStatus = await redeemed.json()
+assert.deepEqual([betaStatus.ready,betaStatus.active,betaStatus.plan,betaStatus.tracks,betaStatus.expires],
+  [false,true,'beta',64,beta.expires])
+const [access,reader] = redeemed.headers.getSetCookie().map(v=>v.split(';')[0])
+const betaCookie = access+'; '+reader
+const tenant = (await dispatch('/api/projects','GET',betaCookie,200)).account.customer
+assert.match(tenant,new RegExp('^beta_'+beta.id+'_[0-9A-F]{32}$'))
+for (const prior of [betaCookie,access,reader]) {
+  const reopened = await send('beta',200,prior,betaBody)
+  assert.equal((await reopened.json()).expires,beta.expires)
+  assert.deepEqual(reopened.headers.getSetCookie().map(v=>v.split(';')[0]),[access,reader])
+}
+const otherInvite = await mintBeta(licenseSecret,5)
+const switched = cookieOf(await send('beta',200,betaCookie,{code:otherInvite.code}))
+assert.match((await dispatch('/api/projects','GET',switched,200)).account.customer,
+  new RegExp('^beta_'+otherInvite.id+'_[0-9A-F]{32}$'))
+const untrusted = cookieOf(await send('beta',200,access+'x',betaBody))
+assert.notEqual((await dispatch('/api/projects','GET',untrusted,200)).account.customer,tenant)
+const second = cookieOf(await send('beta',200,'',betaBody))
+const secondTenant = (await dispatch('/api/projects','GET',second,200)).account.customer
+assert.notEqual(secondTenant,tenant)
+assert.equal((await dispatch('/api/projects','GET',access.replace(tenant.slice(5),secondTenant.slice(5)),200)).account,null)
+assert.deepEqual(await get('plan',200,betaCookie),betaStatus)
+assert.equal((await get('plan',200,access+'x')).active,false)
+assert.equal((await get('plan',200,reader)).active,false)
+for (const path of ['/api/projects','/api/pack']) {
+  assert.deepEqual((await dispatch(path,'GET',betaCookie,200)).account,
+    {customer:tenant,active:true,plan:'beta',beta:true,expires:beta.expires})
+}
+env.ELI_BETA_REVOKED = 'ABCDEF1234, '+beta.id.toLowerCase()
+await send('beta',403,'',betaBody)
+assert.equal((await dispatch('/api/projects','GET',betaCookie,200)).account,null)
+assert.equal((await dispatch('/api/projects','GET',second,200)).account,null)
+delete env.ELI_BETA_REVOKED
+env.ELI_BETA_UNTIL = '2020-01-01'
+await send('beta',403,'',betaBody)
+assert.equal((await get('plan',200,betaCookie)).active,false)
+delete env.ELI_BETA_UNTIL
+const clock = Date.now
+try {
+  Date.now = () => beta.expires*1000
+  await send('beta',403,'',betaBody)
+  await send('beta',403,betaCookie,betaBody)
+  await send('beta',403,reader,betaBody)
+  assert.equal((await get('plan',200,betaCookie)).tracks,16)
+  assert.deepEqual((await dispatch('/api/projects','GET',reader,200)).account,
+    {customer:tenant,active:false,plan:'beta',beta:true,expires:beta.expires})
+} finally { Date.now = clock }
+const betaLogout = await send('signout',200,betaCookie)
+for (const name of ['__Host-eli','__Host-eli-beta','__Host-eli-beta-read'])
+  assert.ok(betaLogout.headers.getSetCookie().some(value=>value.startsWith(name+'=; Max-Age=0')))
+Object.assign(env,{ELI_STRIPE_KEY:'test',ELI_STRIPE_PRICE:'price_month'})
+assert.equal((await get('beta',200,'',betaBody)).ready,true)
+assert.equal((await get('plan',200,betaCookie)).tracks,64)
+await dispatch('/api/projects','GET',betaCookie,200)
+await dispatch('/api/pack','GET',betaCookie,200)
+assert.equal(requests,0)
+for (const field of ['ELI_BETA','ELI_LICENSE_SECRET','ELI_STRIPE_KEY','ELI_STRIPE_PRICE']) delete env[field]
+console.log('Beta CLI, signed links, expiry, revocation, signout and extension dispatch without Stripe passed')
+
+
 // Provisioning can resume after setup; it never creates duplicates or replaces prices.
 const ids = await products(api, amounts)
 assert.deepEqual(ids, {ELI_STRIPE_PRICE:'price_month', ELI_STRIPE_PRICE_YEAR:'price_year', ELI_STRIPE_PRICE_LIFETIME:'price_lifetime'})
@@ -291,6 +411,15 @@ assert.equal((await plan()).tracks,64)
 assert.equal((await plan()).plans.length,2)
 await send('checkout',400,'',{plan:'year'})
 env.ELI_STRIPE_PRICE_YEAR = 'price_year'
+// Mint against a matching signing key and confirm the paid account takes priority.
+Object.assign(env,{ELI_BETA:'1',ELI_LICENSE_SECRET:licenseSecret})
+const paidCookie = cookieOf(await send('restore',200,'',{key:await restoreKey(env,id)}))
+assert.equal((await get('beta',200,paidCookie,betaBody)).plan,'month')
+const both = paidCookie+'; '+betaCookie
+assert.equal((await plan(both)).plan,'month')
+assert.equal((await dispatch('/api/projects','GET',both,200)).account.customer,id)
+delete env.ELI_LICENSE_SECRET
+delete env.ELI_BETA
 console.log('Checkout, price cache, origin checks, trial, nonce, signed cookies and legacy rejection passed')
 
 const {key} = await get('key',200,token)
