@@ -8,12 +8,13 @@ integrations without adding a second ledger, validator, or project model.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import importlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
-from typing import Any, Callable
+from typing import Any, Callable, Protocol, runtime_checkable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -79,11 +80,18 @@ def _probe_github() -> tuple[bool, str | None]:
 
 
 def _probe_ollama() -> tuple[bool, str | None]:
-    if importlib.util.find_spec("pydantic") is None:
-        return (
-            False,
-            "pydantic is not installed (install Pydantic 2 for Ollama proposals; manual controls remain available)",
-        )
+    try:
+        mod = importlib.import_module("ai.ollama_bridge")
+    except Exception as exc:
+        return False, f"ai.ollama_bridge unavailable ({exc})"
+    configured = getattr(mod, "configured", None)
+    if callable(configured):
+        try:
+            ok = bool(configured())
+        except Exception:
+            return False, "invalid Ollama configuration"
+        if not ok:
+            return False, "invalid Ollama configuration"
     return True, None
 
 
@@ -116,11 +124,164 @@ def _probe_video_render() -> tuple[bool, str | None]:
     return True, None
 
 
+@runtime_checkable
+class AwsSyncAdapter(Protocol):
+    """Narrow interface for cloud outbox queueing and processing."""
+
+    def enqueue(self, project: str, service: str = "s3", **extra: Any) -> Any: ...
+
+    def process(self, client: Any = None) -> tuple[str, int]: ...
+
+
+@runtime_checkable
+class GithubImportAdapter(Protocol):
+    """Narrow interface for allowlisted local/Git media import."""
+
+    def ingest(
+        self,
+        project: str,
+        alias: str,
+        relative: str,
+        commit: str | None = None,
+    ) -> Path: ...
+
+
+@runtime_checkable
+class OllamaAdapter(Protocol):
+    """Narrow interface for local Ollama chop proposals."""
+
+    def suggest(self) -> dict[str, Any]: ...
+
+
+class ModuleAwsSyncAdapter:
+    """Lazy, guarded wrapper around ``eli_aws_sync``."""
+
+    def __init__(self, registry: "AdapterRegistry"):
+        self._registry = registry
+
+    def enqueue(self, project: str, service: str = "s3", **extra: Any) -> Any:
+        mod = importlib.import_module("eli_aws_sync")
+        return mod.enqueue(project, service, **extra)
+
+    def process(self, client: Any = None) -> tuple[str, int]:
+        def _call() -> tuple[str, int]:
+            mod = importlib.import_module("eli_aws_sync")
+            return mod.process(client=client)
+
+        return self._registry.guard("aws", _call)
+
+
+class ModuleGithubImportAdapter:
+    """Lazy, guarded wrapper around ``eli_github_bridge``."""
+
+    def __init__(self, registry: "AdapterRegistry"):
+        self._registry = registry
+
+    def ingest(
+        self,
+        project: str,
+        alias: str,
+        relative: str,
+        commit: str | None = None,
+    ) -> Path:
+        def _call() -> Path:
+            mod = importlib.import_module("eli_github_bridge")
+            return Path(mod.ingest(project, alias, relative, commit=commit))
+
+        return self._registry.guard("github", _call)
+
+
+class ModuleOllamaAdapter:
+    """Lazy, guarded wrapper around ``ai.ollama_bridge``."""
+
+    def __init__(self, registry: "AdapterRegistry"):
+        self._registry = registry
+
+    def suggest(self) -> dict[str, Any]:
+        def _call() -> dict[str, Any]:
+            mod = importlib.import_module("ai.ollama_bridge")
+            return dict(mod.suggest())
+
+        return self._registry.guard("ollama", _call)
+
+
+class FakeAwsSyncAdapter:
+    """In-memory fake for AWS outbox tests (zero network, zero boto3)."""
+
+    def __init__(self, *, fail_count: int = 0, summary: str | None = None):
+        self.queued: list[dict[str, Any]] = []
+        self.processed_calls: int = 0
+        self.fail_count = fail_count
+        self.summary = summary
+
+    def enqueue(self, project: str, service: str = "s3", **extra: Any) -> dict[str, Any]:
+        job = {"project": project, "service": service, **extra}
+        self.queued.append(job)
+        return job
+
+    def process(self, client: Any = None) -> tuple[str, int]:
+        self.processed_calls += 1
+        sent = max(0, len(self.queued) - self.fail_count)
+        text = self.summary or f"Fake outbox processed • {sent} sent • {self.fail_count} failed"
+        return text, self.fail_count
+
+
+class FakeGithubImportAdapter:
+    """In-memory fake for GitHub/local media import tests (zero git/ffprobe)."""
+
+    def __init__(self, base_dir: Path | None = None):
+        self.base_dir = base_dir or Path("/tmp/eli-fake-imports")
+        self.calls: list[dict[str, Any]] = []
+
+    def ingest(
+        self,
+        project: str,
+        alias: str,
+        relative: str,
+        commit: str | None = None,
+    ) -> Path:
+        self.calls.append(
+            {
+                "project": project,
+                "alias": alias,
+                "relative": relative,
+                "commit": commit,
+            }
+        )
+        return self.base_dir / project / "imports" / Path(relative).name
+
+
+class FakeOllamaAdapter:
+    """In-memory fake for Ollama proposal tests (zero HTTP/Ollama)."""
+
+    def __init__(self, response: dict[str, Any] | None = None):
+        self.response = response if response is not None else {"threshold": 25, "gap": 120}
+        self.calls: int = 0
+
+    def suggest(self) -> dict[str, Any]:
+        self.calls += 1
+        return dict(self.response)
+
+
 class AdapterRegistry:
     """Registry of optional ELI adapters with cheap, network-free probes."""
 
-    def __init__(self, adapters: tuple[AdapterSpec, ...] | list[AdapterSpec]):
+    def __init__(
+        self,
+        adapters: tuple[AdapterSpec, ...] | list[AdapterSpec],
+        *,
+        aws: AwsSyncAdapter | None = None,
+        github: GithubImportAdapter | None = None,
+        ollama: OllamaAdapter | None = None,
+    ):
         self._adapters: dict[str, AdapterSpec] = {a.name: a for a in adapters}
+        self.aws: AwsSyncAdapter = aws if aws is not None else ModuleAwsSyncAdapter(self)
+        self.github: GithubImportAdapter = (
+            github if github is not None else ModuleGithubImportAdapter(self)
+        )
+        self.ollama: OllamaAdapter = (
+            ollama if ollama is not None else ModuleOllamaAdapter(self)
+        )
 
     def names(self) -> tuple[str, ...]:
         return tuple(self._adapters.keys())
@@ -163,7 +324,12 @@ class AdapterRegistry:
             raise AdapterUnavailableError(name, str(exc) or exc.__class__.__name__) from None
 
 
-def default_registry() -> AdapterRegistry:
+def default_registry(
+    *,
+    aws: AwsSyncAdapter | None = None,
+    github: GithubImportAdapter | None = None,
+    ollama: OllamaAdapter | None = None,
+) -> AdapterRegistry:
     """Build the default Tier 1 adapter registry describing existing ELI integrations."""
     return AdapterRegistry(
         (
@@ -177,7 +343,7 @@ def default_registry() -> AdapterRegistry:
             AdapterSpec(
                 name="ollama",
                 tier=1,
-                enabled_by="pydantic installed + optional ELI_MODEL (local Ollama at 127.0.0.1:11434)",
+                enabled_by="optional ELI_MODEL / ELI_OLLAMA_HOST (local Ollama, opt-in)",
                 module="ai.ollama_bridge",
                 probe=_probe_ollama,
             ),
@@ -202,7 +368,10 @@ def default_registry() -> AdapterRegistry:
                 module="eli_video_timeline",
                 probe=_probe_video_render,
             ),
-        )
+        ),
+        aws=aws,
+        github=github,
+        ollama=ollama,
     )
 
 

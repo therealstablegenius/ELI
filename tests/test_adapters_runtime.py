@@ -18,6 +18,12 @@ from core.adapters import (
     AdapterRegistry,
     AdapterSpec,
     AdapterUnavailableError,
+    AwsSyncAdapter,
+    FakeAwsSyncAdapter,
+    FakeGithubImportAdapter,
+    FakeOllamaAdapter,
+    GithubImportAdapter,
+    OllamaAdapter,
     TIER0_FEATURES,
     default_registry,
     guard_adapter,
@@ -99,14 +105,22 @@ class TestAdaptersAndTier0(unittest.TestCase):
         self.assertFalse(gh["available"])
         self.assertIn("roots", gh["reason"])
 
-        # ollama: missing pydantic
-        with mock.patch("importlib.util.find_spec", return_value=None):
+        # ollama: invalid configuration reported via configured() (no Pydantic required)
+        fake_ollama_mod = mock.MagicMock()
+        fake_ollama_mod.configured.return_value = False
+        with mock.patch("importlib.import_module", return_value=fake_ollama_mod):
             ol = reg.status("ollama")
             self.assertFalse(ol["available"])
-            self.assertIn("pydantic", ol["reason"])
+            self.assertEqual(ol["reason"], "invalid Ollama configuration")
             with self.assertRaises(AdapterUnavailableError) as ctx:
                 guard_adapter("ollama", lambda: None, registry=reg)
-            self.assertTrue(str(ctx.exception).startswith("not available: "))
+            self.assertEqual(str(ctx.exception), "not available: invalid Ollama configuration")
+
+        fake_ollama_mod.configured.return_value = True
+        with mock.patch("importlib.import_module", return_value=fake_ollama_mod):
+            ol_ok = reg.status("ollama")
+            self.assertTrue(ol_ok["available"])
+            self.assertIsNone(ol_ok["reason"])
 
         # aws: ELI_AWS not set
         with mock.patch.dict(os.environ, {}, clear=False):
@@ -196,6 +210,37 @@ class TestAdaptersAndTier0(unittest.TestCase):
                     self.assertEqual(recalled["bpm"], 120)
                     self.assertEqual(len(recalled["samples"]), 1)
                     self.assertEqual(ledger.revision(folder), 1)
+
+
+    def test_narrow_adapter_interfaces_and_fakes(self):
+        fake_aws = FakeAwsSyncAdapter()
+        fake_github = FakeGithubImportAdapter()
+        fake_ollama = FakeOllamaAdapter(response={"threshold": 30, "gap": 150})
+
+        self.assertIsInstance(fake_aws, AwsSyncAdapter)
+        self.assertIsInstance(fake_github, GithubImportAdapter)
+        self.assertIsInstance(fake_ollama, OllamaAdapter)
+
+        reg = default_registry(aws=fake_aws, github=fake_github, ollama=fake_ollama)
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"ELI_HOME": tmp, "ELI_TENANT": "local"}):
+                runtime = create_eli_runtime("local", adapters=reg)
+                try:
+                    job = runtime.adapters.aws.enqueue("Beat94", "s3")
+                    self.assertEqual(job["project"], "Beat94")
+                    summary, failed = runtime.adapters.aws.process()
+                    self.assertEqual(failed, 0)
+                    self.assertIn("1 sent", summary)
+
+                    imported = runtime.adapters.github.ingest("Beat94", "packs", "drums/kick.wav")
+                    self.assertEqual(imported.name, "kick.wav")
+                    self.assertEqual(len(fake_github.calls), 1)
+
+                    proposal = runtime.adapters.ollama.suggest()
+                    self.assertEqual(proposal, {"threshold": 30, "gap": 150})
+                    self.assertEqual(fake_ollama.calls, 1)
+                finally:
+                    runtime.close()
 
 
 class TestRuntimeWorkerPoolAndEvents(unittest.TestCase):

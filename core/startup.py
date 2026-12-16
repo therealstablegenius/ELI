@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from http.server import ThreadingHTTPServer
 import importlib.util
 import ipaddress
+import json
 import logging
 import os
 from pathlib import Path
@@ -26,12 +27,44 @@ import uuid
 import webbrowser
 
 from core.adapters import AdapterRegistry, default_registry
+from core.log import current_level as current_log_level, log_event
 from eli_saas_core import ident, workspace_root as _desktop_workspace_root
 
 LOGGER = logging.getLogger("eli.runtime")
 EVENTS = ("project_saved", "job_completed", "job_failed")
 MAX_JOB_HISTORY = 100
 DEFAULT_WORKERS = 2
+
+SECRET_ENV_KEYS = (
+    "ELI_STRIPE_KEY",
+    "ELI_STRIPE_WEBHOOK",
+    "ELI_REGISTRATION",
+    "ELI_BLUEBACK_TOKEN",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+)
+
+NON_SECRET_ENV_KEYS = (
+    "ELI_HOME",
+    "ELI_TENANT",
+    "ELI_TEAM_HOME",
+    "ELI_TEAM_ORIGIN",
+    "ELI_AWS",
+    "ELI_BUCKET",
+    "ELI_TABLE",
+    "ELI_FUNCTION",
+    "ELI_ROLE",
+    "ELI_MODEL",
+    "ELI_OLLAMA_HOST",
+    "ELI_BLUEBACK_URL",
+    "ELI_STRIPE_PRICE",
+    "ELI_LOG",
+    "AWS_DEFAULT_REGION",
+    "AWS_REGION",
+)
 
 VERSION = "0.2"
 MODES = ("local", "hosted", "waveshare", "studio")
@@ -166,19 +199,40 @@ class EliRuntime:
                 fn(*args, **kwargs)
             except Exception as exc:
                 err_text = (str(exc) or exc.__class__.__name__)[:300]
+                finished_at = time.time()
                 with self._lock:
                     self._jobs[job_id]["status"] = "error"
-                    self._jobs[job_id]["finished_at"] = time.time()
+                    self._jobs[job_id]["finished_at"] = finished_at
                     self._jobs[job_id]["error"] = err_text
+                    started_at = self._jobs[job_id]["started_at"] or finished_at
                     snapshot = dict(self._jobs[job_id])
                     self._futures.pop(job_id, None)
+                log_event(
+                    "job_failed",
+                    level="error",
+                    tenant=self.tenant,
+                    op_id=job_id,
+                    duration_ms=(finished_at - started_at) * 1000.0,
+                    error=err_text,
+                    job_name=snapshot["name"],
+                )
                 self.emit("job_failed", snapshot)
             else:
+                finished_at = time.time()
                 with self._lock:
                     self._jobs[job_id]["status"] = "ok"
-                    self._jobs[job_id]["finished_at"] = time.time()
+                    self._jobs[job_id]["finished_at"] = finished_at
+                    started_at = self._jobs[job_id]["started_at"] or finished_at
                     snapshot = dict(self._jobs[job_id])
                     self._futures.pop(job_id, None)
+                log_event(
+                    "job_completed",
+                    level="info",
+                    tenant=self.tenant,
+                    op_id=job_id,
+                    duration_ms=(finished_at - started_at) * 1000.0,
+                    job_name=snapshot["name"],
+                )
                 self.emit("job_completed", snapshot)
 
         future = executor.submit(_runner)
@@ -357,6 +411,11 @@ def build_parser(default_mode: str = "local") -> argparse.ArgumentParser:
         help="Validate configuration and exit 0 (ok) or 1 (error) without starting.",
     )
     parser.add_argument(
+        "--print-config",
+        action="store_true",
+        help="Print resolved configuration as JSON with secrets redacted and exit.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"ELI {VERSION}",
@@ -388,10 +447,16 @@ def create_eli_runtime(
 
     if not clean_host:
         errors.append("Host must not be empty.")
-    elif not is_loopback_host(clean_host) and not allow_non_loopback:
-        errors.append(
-            f"Refusing to bind non-loopback host {clean_host!r} without --allow-non-loopback."
-        )
+    elif not is_loopback_host(clean_host):
+        if not allow_non_loopback:
+            errors.append(
+                f"Refusing to bind non-loopback host {clean_host!r} without --allow-non-loopback."
+            )
+        elif profile != "hosted":
+            warnings.append(
+                f"Binding desktop profile {profile!r} to non-loopback host {clean_host!r} "
+                "exposes unauthenticated project read/write and render endpoints on the network."
+            )
 
     if not isinstance(resolved_port, int) or isinstance(resolved_port, bool) or not (0 <= resolved_port <= 65535):
         errors.append(f"Port must be between 0 and 65535 (got {resolved_port!r}).")
@@ -518,6 +583,40 @@ def create_eli_runtime(
         tenant=tenant,
         adapters=adapters if adapters is not None else default_registry(),
     )
+
+
+def resolve_config_dict(
+    runtime: EliRuntime,
+    *,
+    actual_port: int | None = None,
+) -> dict[str, Any]:
+    """Return resolved runtime configuration as JSON-safe data with all secrets redacted."""
+    cfg = runtime.config
+    port = cfg.port if actual_port is None else actual_port
+    env_resolved: dict[str, str | None] = {
+        key: os.environ.get(key) for key in NON_SECRET_ENV_KEYS
+    }
+    secrets_redacted: dict[str, str | None] = {
+        key: ("[REDACTED]" if os.environ.get(key) else None)
+        for key in SECRET_ENV_KEYS
+    }
+    return {
+        "version": VERSION,
+        "profile": runtime.profile,
+        "host": cfg.host,
+        "port": port,
+        "loopback": is_loopback_host(cfg.host),
+        "allow_non_loopback": cfg.allow_non_loopback,
+        "no_browser": cfg.no_browser,
+        "origin": cfg.origin,
+        "data_dir": str(runtime.workspace_root),
+        "tenant": runtime.tenant,
+        "log_level": current_log_level(),
+        "env": env_resolved,
+        "secrets": secrets_redacted,
+        "capabilities": runtime.capabilities(),
+        "warnings": list(cfg.warnings),
+    }
 
 
 def format_config_summary(
@@ -711,12 +810,15 @@ def _serve_studio(runtime: EliRuntime, main_module=None) -> int:
 
 def _serve_hosted(runtime: EliRuntime, hosted_module=None) -> int:
     cfg = runtime.config
-    os.environ.setdefault("ELI_TEAM_HOME", str(runtime.workspace_root))
+    os.environ["ELI_TEAM_HOME"] = str(runtime.workspace_root)
     os.environ.setdefault("ELI_TEAM_ORIGIN", cfg.origin)
 
     if hosted_module is None:
         import hosted as hosted_module
     from waitress.server import create_server
+
+    hosted_module.root = runtime.workspace_root
+    hosted_module.origin = cfg.origin
 
     bind_host = (
         cfg.host[1:-1]
@@ -731,6 +833,8 @@ def _serve_hosted(runtime: EliRuntime, hosted_module=None) -> int:
     )
     actual_port = getattr(server, "effective_port", cfg.port)
     url = f"http://{format_url_host(cfg.host)}:{actual_port}"
+    if not os.environ.get("ELI_TEAM_ORIGIN") or (cfg.port == 0 and cfg.origin == f"http://{format_url_host(cfg.host)}:0"):
+        hosted_module.origin = url
     print(url, runtime.workspace_root, flush=True)
     print(
         format_config_summary(runtime, actual_port=actual_port),
@@ -764,6 +868,7 @@ def run(
 ) -> int:
     parser = build_parser(default_mode=default_mode)
     args = parser.parse_args(argv)
+    inspect_only = args.check or args.print_config
     try:
         runtime = create_eli_runtime(
             profile=args.mode,
@@ -771,12 +876,19 @@ def run(
             port=args.port,
             allow_non_loopback=args.allow_non_loopback,
             no_browser=args.no_browser,
-            create_dirs=not args.check,
+            create_dirs=not inspect_only,
             check_port=args.check,
         )
     except StartupError as exc:
         print(f"Configuration error:\n{exc}", file=sys.stderr, flush=True)
         return 1
+
+    if args.print_config:
+        print(
+            json.dumps(resolve_config_dict(runtime), indent=2, sort_keys=True),
+            flush=True,
+        )
+        return 0
 
     if args.check:
         print(format_config_summary(runtime, include_capabilities=True), flush=True)
