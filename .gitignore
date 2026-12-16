@@ -54,3 +54,4 @@ receipts/
 # OS metadata
 .DS_Store
 Thumbs.db
+cloudflare/wrangler.cloud.jsonc
