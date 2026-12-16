@@ -521,6 +521,7 @@ for (let j of range(16)) {
 drawPads();
 onkeydown = (e) => {
   if (
+    document.querySelector("dialog[open], #sleeve:not([hidden])") ||
     e.repeat ||
     e.ctrlKey ||
     e.metaKey ||
@@ -1423,6 +1424,7 @@ async function openProject(d) {
     ),
   );
   stop();
+  window.dispatchEvent(new Event("eli-open"));
   pool = buffers;
   if(settings)({limit,master,velocity,strips,notes,inChannel,fixed}=settings)
   else {limit=16;strips=range(64).map(trackDefaults);notes=range(16).map(i=>36+i)}
@@ -1683,10 +1685,10 @@ function touchUpdate() {
   syncEngine();
 }
 document.addEventListener("click", (e) => {
-  if (e.target.closest("#tabs,header,#pads") || page === 7) return;
+  if (!e.target.closest("main") || e.target.closest("#tabs,header,#pads") || page === 7) return;
   touchUpdate();
 });
-document.addEventListener("change", touchUpdate);
+document.addEventListener("change", e=>{if(e.target.closest("main"))touchUpdate()});
 setInterval(() => {
   if (
     local &&
@@ -2067,12 +2069,12 @@ function edl(){
   download(lines.join("\r\n")+"\r\n","ELI.edl")
 }
 const trackDefaults=i=>({name:'Track '+(i+1),volume:100,pan:0,solo:false,mute:false,channel:i%16+1,gate:60,transpose:0})
-let strips=range(64).map(trackDefaults),limit=16,master=6,learn=-1,inChannel=0,notes=range(16).map(i=>36+i),sendNotes=false,through=false,fixed=false,voiceCount=0,peak=0,midiLog=[],attached=[],hardware={},lastMessage=0,kitSlot=0,allow64=true,cloudMode=false
+let strips=range(64).map(trackDefaults),limit=16,master=6,learn=-1,inChannel=0,notes=range(16).map(i=>36+i),sendNotes=false,through=false,fixed=false,voiceCount=0,peak=0,midiLog=[],attached=[],hardware={},lastMessage=0,kitSlot=0,cloudMode=!!document.querySelector("meta[name=eli-saas]"),allow64=!cloudMode
 const escapeLabel=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const audible=b=>!strips[b].mute&&(!strips.slice(0,limit).some(t=>t.solo)||strips[b].solo)
 function mixPad(p,b){let t=strips[b];return {...p,gain:p.gain*t.volume/100,pan:clamp(p.pan+t.pan,-100,100),group:p.group?p.group+8*b:0,mute:p.mute||!audible(b)}}
 function upgrade(){
- if(!allow64){if(cloudMode)checkout();else say('The Studio plan unlocks 64 tracks');return}
+ if(!allow64){if(cloudMode)window.eliPlans();else say('The Studio plan unlocks 64 tracks');return}
  limit=64;render();touchUpdate();say('64 tracks enabled for this project')
 }
 function renameTrack(){let v=prompt('Track name',strips[bank].name);if(v?.trim()){strips[bank].name=v.trim().slice(0,20);render()}}
@@ -2147,12 +2149,6 @@ function midiExport(){
  track(events)}
  download(new Blob([new Uint8Array([77,84,104,100,0,0,0,6,0,1,...word(chunks.length),1,224]),...chunks]),'ELI.mid')
 }
-async function checkout(portal=false){try{if(!portal&&!confirm('Continue to Stripe to review the 64-track subscription? Save your beat before leaving.'))return;let r=await fetch(portal?'/api/portal':'/api/checkout' ,{method:'POST'});if(!r.ok)throw Error('Checkout is not enabled yet');location.href=(await r.json()).url}catch(e){say(e.message)}}
-async function entitlement(){
- if(!document.querySelector('meta[name=eli-cloud]'))return
- cloudMode=true;allow64=false
- try{const res=await fetch('/api/plan');let d=await res.json();if(d.customer){let button=document.createElement('button');button.textContent='Billing';button.onclick=()=>checkout(true);document.querySelector('header').append(button)}allow64=d.tracks===64;if(allow64)limit=64;render()}catch{}
-}
 function stretch(factor) {
   let p = pads[selected],
     b = pool[p.id],
@@ -2211,5 +2207,5 @@ function disconnectBB(){clearInterval(linkTimer);$('statusBB').textContent='Loca
 async function linkBB(){disconnectBB();if(!local)return say('Start main.py to link a headend')
 async function poll(){try{let d=await api('blueback',{name:projectName});$('statusBB').textContent='HEADEND • '+d.state+'　PGM '+d.program+'　PVW '+d.preview+'\n'+d.sources.join('  /  ')}catch(e){disconnectBB();$('statusBB').textContent='Headend unavailable • local switching active';return false}return true}if(await poll())linkTimer=setInterval(poll,3000)}
 
-try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();entitlement();
+try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();
 </script></html>

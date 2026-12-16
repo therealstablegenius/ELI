@@ -1,42 +1,54 @@
-// Only the static workstation and its UI assets are publicly served.
-// Browser-scoped licensing. Check subscription state with Stripe on each launch.
-const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}})
-const cookie=(k,v,age)=>k+'='+v+'; Max-Age='+age+'; Path=/; HttpOnly; Secure; SameSite=Lax'
-export default {async fetch(req,env){
- const url=new URL(req.url),path=url.pathname
- if(!path.startsWith('/api/'))return env.ASSETS.fetch(req)
- const configured=!!(env.ELI_STRIPE_KEY&&env.ELI_STRIPE_PRICE)
- if(!configured)return path==='/api/plan'?json({tracks:16,ready:false}):json({error:'Billing disabled'},503)
- if(req.method==='POST'&&req.headers.get('Origin')!==url.origin)return json({},403)
- const read=k=>(req.headers.get('Cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(k+'='))?.slice(k.length+1)
- async function stripe(route,params){
-   const result=await fetch('https://api.stripe.com/v1/'+route,{method:params?'POST':'GET',headers:{Authorization:'Bearer '+env.ELI_STRIPE_KEY},body:params?new URLSearchParams(params):undefined})
-   if(!result.ok)throw Error('Stripe unavailable')
-   return result.json()
- }
- async function account(id){
-  if(!/^cs_(test|live)_[A-Za-z0-9]+$/.test(id||''))return null
-  const session=await stripe('checkout/sessions/'+id+'?expand[]=subscription')
-  const sub=session.subscription
-  if(session.status!=='complete'||session.mode!=='subscription'||!sub?.items?.data?.some(i=>i.price.id===env.ELI_STRIPE_PRICE))return null
-  return {customer:session.customer,active:['trialing','active'].includes(sub.status),nonce:session.client_reference_id}
- }
- try{
-  const id=read('__Host-eli')
-  if(path==='/api/return'&&req.method==='GET'){
-   const key=url.searchParams.get('session_id'),a=await account(key)
-   if(!a?.nonce||a.nonce!==read('__Host-eli-start'))return json({error:'Use the original checkout browser'},403)
-   return new Response(null,{status:303,headers:{Location:'/', 'Set-Cookie':cookie('__Host-eli',key,31536000),'Referrer-Policy':'no-referrer','Cache-Control':'no-store'}})
+import { serve } from './service.mjs'
+// Independent Cloudflare deployment. The public studio needs no cookies.
+// Protect /account using an Access application for this exact hostname.
+const redirect=(to,cookie)=>new Response(null,{status:303,headers:{
+  'Cache-Control':'private, no-store','Location':to,'Set-Cookie':cookie
+}})
+const policy='; HttpOnly; Secure; SameSite=Lax; Path=/api/eli/'
+function bytes(encoded){
+  const s=encoded.replace(/-/g,'+').replace(/_/g,'/')
+  return Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+}
+const jsonPart=s=>JSON.parse(new TextDecoder().decode(bytes(s)))
+let certs
+export async function verifyAccess(jwt,env){
+  if(!jwt || jwt.length>8000 || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(env.ELI_ACCESS_TEAM||'') || !env.ELI_ACCESS_AUD)return null
+  const issuer='https://'+env.ELI_ACCESS_TEAM+'.cloudflareaccess.com'
+  try{
+    const parts=jwt.split('.')
+    if(parts.length!==3)return null
+    const [h,p,s]=parts,head=jsonPart(h),payload=jsonPart(p),now=Date.now()/1000
+    if(head.alg!=='RS256'||typeof head.kid!=='string'||payload.iss!==issuer||
+        ![payload.aud].flat().includes(env.ELI_ACCESS_AUD)||!Number.isFinite(payload.exp)||
+        now>=payload.exp || (payload.nbf!==undefined && (!Number.isFinite(payload.nbf)||payload.nbf>now))||
+        !payload.sub || typeof payload.sub!=='string'|| typeof payload.email!=='string' || !payload.email)return null
+    if(!certs || certs.issuer!==issuer || certs.until<=now){
+      const response=await fetch(issuer+'/cdn-cgi/access/certs',{redirect:'error',signal:AbortSignal.timeout(5000)})
+      if(!response.ok)return null
+      certs={issuer,keys:(await response.json()).keys,until:now+300}
+    }
+    const key=certs.keys.find(k=>k.kid===head.kid && k.kty==='RSA')
+    if(!key)return null
+    const rsa='RSASSA-PKCS1-v1_5'
+    const pub=await crypto.subtle.importKey('jwk',key,{name:rsa,hash:'SHA-256'},false,['verify'])
+    if(!await crypto.subtle.verify(rsa,pub,bytes(s),new TextEncoder().encode(h+'.'+p)))return null
+    return {userId:issuer+'|'+payload.sub,email:payload.email}
+  }catch{return null}
+}
+export default {
+  async fetch(req,env){
+    const {pathname}=new URL(req.url)
+    const enabled=!!(env.ELI_ACCESS_AUD && env.ELI_ACCESS_TEAM && env.DB && env.BUCKET)
+    if(pathname==='/account'){
+      const jwt=req.headers.get('Cf-Access-Jwt-Assertion')
+      const user=enabled && await verifyAccess(jwt,env)
+      if(!user)return new Response('Please check your Cloudflare Access configuration for /account.',{status:401})
+      return redirect('/?workspace=1','__Secure-eli='+jwt+policy)
+    }
+    if(pathname==='/logout')return redirect('/cdn-cgi/access/logout','__Secure-eli=; Max-Age=0'+policy)
+    if(!pathname.startsWith('/api/eli/'))return env.ASSETS.fetch(req)
+    const token=req.headers.get('Cookie')?.match(/(?:^|;\s*)__Secure-eli=([^;]+)/)?.[1]
+    const user=enabled?await verifyAccess(token,env):null
+    return serve(req,env,user,{login:enabled?'/account':null,logout:'/logout',provider:'Cloudflare Access'})
   }
-  const a=await account(id)
-  if(path==='/api/plan')return json({tracks:a?.active?64:16,ready:true,customer:!!a})
-  if(req.method!=='POST')return json({},405)
-  if(path==='/api/portal'&&a)return json({url:(await stripe('billing_portal/sessions',{customer:a.customer,return_url:url.origin+'/'})).url})
-  if(path==='/api/checkout'&&!a?.active){
-   const nonce=crypto.randomUUID()
-   const session=await stripe('checkout/sessions',{mode:'subscription','line_items[0][price]':env.ELI_STRIPE_PRICE,'line_items[0][quantity]':'1',client_reference_id:nonce,success_url:url.origin+'/api/return?session_id={CHECKOUT_SESSION_ID}',cancel_url:url.origin+'/',...(a?{customer:a.customer}:{})})
-   return json({url:session.url},200,{'Set-Cookie':cookie('__Host-eli-start',nonce,86400)})
-  }
-  return json({},404)
- }catch{return json({error:'Subscription verification unavailable'},503)}
-}}
+}

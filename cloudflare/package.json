@@ -1,1 +1,21 @@
-{"name":"eli-v53-studio","version":"0.2.0","private":true,"engines":{"node":">=22.19.0"},"scripts":{"build":"node build.mjs","check":"node build.mjs && wrangler deploy --dry-run","preview":"node build.mjs && wrangler dev --local","publish:eli":"node build.mjs && wrangler deploy","setup":"node build.mjs && node setup.mjs","billing":"node setup.mjs billing","test":"node test.mjs"},"devDependencies":{"wrangler":"4.173.1"}}
+{
+  "name": "eli-v53-studio",
+  "version": "0.3.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "check": "node build.mjs && wrangler deploy --dry-run",
+    "preview": "node build.mjs && wrangler dev --local",
+    "publish:eli": "npm test && wrangler deploy && wrangler d1 migrations apply DB --remote",
+    "setup": "node build.mjs && node setup.mjs",
+    "billing": "node setup.mjs billing",
+    "test": "node build.mjs && node test.mjs",
+    "access": "node setup.mjs access",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

@@ -1,4 +1,11 @@
 # ELI V53 Workstation
+
+![ELI studio cover featuring the Kansas City skyline and a gold record](assets/eli-cover.webp)
+
+[Open ELI Studio](https://eli-v53-studio.adventurousflour.chatgpt.site) · [SaaS deployment guide](cloudflare/START-HERE.md)
+
+The public workstation includes the cover, 16 pads, a 16-track sequencer and local project downloads. Sign in for an individual workspace that syncs saved audio projects and edit points across devices. Studio expands to 64 tracks when an active subscription is verified. Billing remains off until configured. Original video files stay on the producing device.
+
 See [Cloudflare setup](cloudflare/START-HERE.md). From a source checkout run `cd cloudflare` and `node build.mjs` before deployment. Keep the assets folder alongside ELI.html.
 
 
@@ -6,7 +13,7 @@ See [Cloudflare setup](cloudflare/START-HERE.md). From a source checkout run `cd
 
 **ELI** is a unified, local-first audio production and music-video workstation anchored in the timing discipline of the **NEC V53** (MPC3000) and the sampling/chopping workflows of the **Roland MV-8000/8800**. Built to run natively offline on local storage with zero cloud dependency, ELI supports 16-pad triggering, sample auto-chop, beat sequencing, vocal recording, timeline video editing, and **Waveshare** touch control—augmented by **Ollama** assistance, **Axiom0** invariant validation and state logging, cross-project/GitHub asset pulling, and an optional **AWS** backend for cloud sync and heavy batch compute.
 
-**Howard Rice Media · Embedded Logic & Instrument · pilot 0.2**
+**Howard Rice Media · Embedded Logic & Instrument · pilot 0.3**
 
 ELI runs as a local Python service and a touch-first browser interface. V53 describes its timing inspiration. It uses original synthesized sounds and a Web Audio engine. It contains no NEC CPU emulator, Akai or Roland firmware, or commercial sample collections.
 
