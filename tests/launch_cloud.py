@@ -106,6 +106,39 @@ def check(url, browser):
     iphone.wait_for_timeout(700)
     assert iphone.evaluate('pos > 0 || voices.size > 0')
     iphone.locator('#play').tap()
+    # Vocal effects section + phone-mic optimization on the Vocals tab.
+    iphone.locator('#tabs button').nth(8).tap()
+    body = iphone.locator('body').inner_text()
+    for label in ('Vocal effects', 'Booth', 'Plate', 'Echo', 'Doubler',
+                  'Reverb %', 'Compression %', 'Mic level %', 'Auto-level on'):
+        assert label in body, label
+    fx = iphone.evaluate('''async () => {
+      vocalPreset('Plate');
+      const c = new OfflineAudioContext(2, 48000, 48000);
+      const src = c.createBufferSource();
+      const buf = c.createBuffer(1, 4800, 48000);
+      buf.getChannelData(0).fill(0.4);
+      src.buffer = buf;
+      src.connect(vocalChain(c, c.destination));
+      src.start();
+      const out = await c.startRendering();
+      let peak = 0, tail = 0;
+      const d = out.getChannelData(0);
+      for (let i = 0; i < d.length; i++) {
+        peak = Math.max(peak, Math.abs(d[i]));
+        if (i > 24000) tail = Math.max(tail, Math.abs(d[i]));
+      }
+      const quiet = [new Float32Array([0.1, -0.1])];
+      const level = autoLevelChannels(quiet);
+      const cc = captureConstraints({channelCount: {ideal: 1}});
+      return {peak, tail, scaled: quiet[0][0], levelScale: level.scale,
+              fx: {...vocalFx}, cc: cc.audio};
+    }''')
+    assert fx['peak'] > 0.1 and fx['tail'] > 0.001, fx  # reverb tail renders
+    assert abs(fx['scaled'] - 0.89) < 0.01 and fx['levelScale'] > 1, fx
+    assert fx['cc']['echoCancellation'] is False
+    assert fx['cc']['autoGainControl'] is False
+    assert fx['cc']['sampleRate'] == {'ideal': 48000}
     b = create(390, 844)
     if os.environ.get('ELI_SHOTS'):
         b.screenshot(path='/tmp/eli-phone.png',full_page=True)

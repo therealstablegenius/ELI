@@ -1018,9 +1018,12 @@ let ctx,
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let audioUnlocked = false;
+function setAudioSession(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {}
+}
 function audio() {
   if (!ctx) {
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    setAudioSession("playback");
     ctx = new (window.AudioContext || window.webkitAudioContext)({
       latencyHint: "interactive",
     });
@@ -1034,7 +1037,9 @@ function audio() {
 }
 function unlockAudio() {
   const c = audio();
-  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+  // While the mic is open the session must stay play-and-record on iPhone,
+  // or the take goes silent / drops to the earpiece.
+  if (!studioInputs?.get("microphone")?.active) setAudioSession("playback");
   // A one-sample silent buffer started in the gesture is what actually
   // unlocks output on older iOS Safari; resume() alone can stay silent.
   try {
@@ -2102,7 +2107,9 @@ let captureModule = null, capturing = 0;
 async function captureNode(channels) {
   if (!ctx.audioWorklet || soundPrefs.lossless === false) return null;
   captureModule ??= ctx.audioWorklet.addModule("data:text/javascript;charset=utf-8," + encodeURIComponent($("capture").textContent));
-  try { await captureModule; } catch (e) { captureModule = null; return null; }
+  try {
+    await Promise.race([captureModule, new Promise((_, reject) => setTimeout(() => reject(Error("capture worklet timeout")), 2500))]);
+  } catch (e) { captureModule = null; return null; }
   let node = new AudioWorkletNode(ctx, "eli-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: channels, channelCountMode: "explicit", channelInterpretation: "speakers", processorOptions: { channels, block: 4096, pool: 48 } });
   node.connect(ctx.destination); // pulls the node; it outputs silence
   return node;
@@ -2157,10 +2164,21 @@ async function openStudioInput(constraints) {
     throw Error("The " + kind + " is already in use.");
   pendingInputs.add(kind);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    if (kind === "microphone") setAudioSession("play-and-record");
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (e) {
+      if (kind !== "microphone" || !["OverconstrainedError", "NotFoundError", "TypeError"].includes(e.name)) throw e;
+      // Phone mics reject exact devices / rates after a route change.
+      // Step down instead of failing the take.
+      try { stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ channelCount: { ideal: 1 } })); }
+      catch { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    }
     studioInputs.set(kind, stream);
     stream.addEventListener("inactive", () => {
       if (studioInputs.get(kind) === stream) studioInputs.delete(kind);
+      if (kind === "microphone") setAudioSession("playback");
     }, {once: true});
     return stream;
   } finally {
@@ -2169,7 +2187,10 @@ async function openStudioInput(constraints) {
 }
 function captureConstraints(extra = {}) {
   let p = !!soundPrefs.processing; // music capture: browser voice processing off unless enabled
-  return { audio: { ...extra, echoCancellation: p, noiseSuppression: p, autoGainControl: p } };
+  // Phone-optimized: mono-friendly, 48 kHz ideal (never exact, so iPhone
+  // route changes cannot over-constrain the mic), no voice processing
+  // pumping the level unless the user turned it on.
+  return { audio: { sampleRate: { ideal: 48000 }, ...extra, echoCancellation: p, noiseSuppression: p, autoGainControl: p } };
 }
 // Round-trip latency in frames: output + base + input estimate + calibration.
 function latencyKey() { return (dev || "default") + "|" + (ctx?.sinkId || "default"); }
@@ -2234,8 +2255,8 @@ async function calibrateLatency(opts = {}) {
     stream?.getTracks().forEach((t) => t.stop());
   }
 }
-function toBuffer(channels) {
-  let b = ctx.createBuffer(channels.length, Math.max(1, channels[0].length), ctx.sampleRate);
+function toBuffer(channels, rate = ctx.sampleRate) {
+  let b = ctx.createBuffer(channels.length, Math.max(1, channels[0].length), rate);
   channels.forEach((c, j) => c.length && b.copyToChannel(c, j));
   return b;
 }
@@ -2535,6 +2556,7 @@ function snapshot(audioRef) {
   return {
     version: 1, mixer:{limit,master,velocity,strips,notes,inChannel,fixed},
     vocals: vocals.map((v) => ({ ...v, id: ids.indexOf(v.id) })),
+    vocalFx, micGain, autoLevel,
     clips,
     beatGain,
     quant,
@@ -2630,6 +2652,10 @@ async function openProject(d) {
   if(settings)({limit,master,velocity,strips,notes,inChannel,fixed}=settings)
   else {limit=16;strips=range(64).map(trackDefaults);notes=range(16).map(i=>36+i)}
   vocals = d.vocals || [];
+  vocalFx = {...defaultVocalFx(), ...(d.vocalFx || {})};
+  for (let k in vocalFx) vocalFx[k] = clamp(+vocalFx[k] || 0, 0, 100);
+  micGain = clamp(+d.micGain || 100, 25, 200);
+  autoLevel = d.autoLevel !== false;
   clips = d.clips || [];
   videoIndex = 0;
   quant = d.quant ?? 100;
@@ -2738,6 +2764,8 @@ function validateImport(d) {
     bound(c.duration, 0.033, 7200);
     bound(c.start, 0, 86400);
   }
+  if (d.vocalFx) for (let k of ["reverb", "echo", "doubler", "comp", "tone"]) bound(d.vocalFx[k] ?? 0, 0, 100);
+  if (d.micGain != null) bound(d.micGain, 25, 200);
   for (let v of d.vocals) {
     bound(v.gain, 0, 150);
     bound(v.ms, -1000, 600000);
@@ -2926,6 +2954,9 @@ let clips = [],
   vocals = [],
   vrec,
   mon = false,
+  monitorFx = false,
+  micGain = 100,
+  autoLevel = true,
   monitor,
   videoIndex = 0,
   proxyURL,
@@ -2953,6 +2984,115 @@ function soundPanel() {
     " • IN input, PRE engine pre-master, BUS after master gain (before soft clip), OUT engine output.</p>"
   );
 }
+// Vocal effects: one section for every take. Dry stems stay dry; Listen
+// mix, WAV/video export, take preview and (optionally) live monitor run
+// through this chain. Works on the live context and OfflineAudioContext.
+const defaultVocalFx = () => ({ reverb: 18, echo: 0, doubler: 0, comp: 45, tone: 70 });
+let vocalFx = defaultVocalFx();
+const VOCAL_PRESETS = {
+  Dry: { reverb: 0, echo: 0, doubler: 0, comp: 0, tone: 100 },
+  Booth: { reverb: 12, echo: 0, doubler: 0, comp: 55, tone: 72 },
+  Plate: { reverb: 48, echo: 8, doubler: 0, comp: 45, tone: 78 },
+  Echo: { reverb: 20, echo: 42, doubler: 0, comp: 40, tone: 70 },
+  Doubler: { reverb: 16, echo: 0, doubler: 55, comp: 50, tone: 74 },
+};
+function vocalPreset(name) {
+  vocalFx = { ...VOCAL_PRESETS[name] };
+  dirty = true;
+  render();
+  say("Vocal effects • " + name);
+}
+function setVocalFx(k, x) { vocalFx[k] = x; dirty = true; }
+function impulse(c, seconds = 1.8) {
+  let rate = c.sampleRate, len = Math.round(rate * seconds),
+    buf = c.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    let d = buf.getChannelData(ch), seed = 22222 + ch * 99991;
+    for (let i = 0; i < len; i++) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      d[i] = (seed / 2147483648 - 1) * Math.exp(-3.2 * i / len);
+    }
+  }
+  return buf;
+}
+function vocalChain(c, dest) {
+  let fx = vocalFx,
+    input = c.createGain(),
+    hp = c.createBiquadFilter(),
+    comp = c.createDynamicsCompressor(),
+    tone = c.createBiquadFilter(),
+    dry = c.createGain();
+  hp.type = "highpass"; hp.frequency.value = 75;
+  comp.threshold.value = -10 - fx.comp * 0.22;
+  comp.ratio.value = 1 + fx.comp / 14;
+  comp.attack.value = 0.003; comp.release.value = 0.18; comp.knee.value = 18;
+  tone.type = "lowpass";
+  tone.frequency.value = 1800 + fx.tone * 90;
+  input.connect(hp).connect(comp).connect(tone).connect(dry).connect(dest);
+  if (fx.reverb > 0) {
+    let send = c.createGain(), verb = c.createConvolver(), wet = c.createGain();
+    send.gain.value = fx.reverb / 100 * 0.85;
+    verb.buffer = impulse(c);
+    wet.gain.value = 0.9;
+    tone.connect(send).connect(verb).connect(wet).connect(dest);
+  }
+  if (fx.echo > 0) {
+    let send = c.createGain(), delay = c.createDelay(2), fb = c.createGain(),
+      damp = c.createBiquadFilter(), wet = c.createGain();
+    delay.delayTime.value = clamp(45 / bpm, 0.08, 1.5); // dotted eighth
+    fb.gain.value = 0.34;
+    damp.type = "lowpass"; damp.frequency.value = 2600;
+    send.gain.value = fx.echo / 100 * 0.8;
+    wet.gain.value = 0.75;
+    tone.connect(send).connect(delay).connect(damp).connect(fb).connect(delay);
+    delay.connect(wet).connect(dest);
+  }
+  if (fx.doubler > 0) {
+    let send = c.createGain(), delay = c.createDelay(0.08), lfo = c.createOscillator(),
+      depth = c.createGain(), wet = c.createGain();
+    delay.delayTime.value = 0.019;
+    lfo.frequency.value = 0.4;
+    depth.gain.value = 0.004;
+    send.gain.value = fx.doubler / 100 * 0.7;
+    wet.gain.value = 0.8;
+    lfo.connect(depth).connect(delay.delayTime);
+    tone.connect(send).connect(delay).connect(wet).connect(dest);
+    lfo.start();
+    if (c.stop) { /* offline renders stop with the context */ }
+  }
+  return input;
+}
+const vocalTail = () =>
+  vocals.some((v) => !v.mute) && (vocalFx.reverb > 0 || vocalFx.echo > 0) ? 2.2 : 0;
+// Phone takes are often quiet or clipped. Auto-level lifts quiet takes to
+// -1 dB peak (max +12 dB) and reports clipping instead of hiding it.
+function autoLevelChannels(channels) {
+  let peak = ELISound.peakOf(channels);
+  if (!autoLevel || !peak) return { peak, scale: 1 };
+  let scale = clamp(0.89 / peak, 0.89, 4);
+  if (Math.abs(scale - 1) > 0.02)
+    for (let c of channels) for (let i = 0; i < c.length; i++) c[i] *= scale;
+  return { peak, scale };
+}
+function vocalFxPanel() {
+  return (
+    "<h3>Vocal effects</h3>" +
+    row(...Object.keys(VOCAL_PRESETS).map((name) => btn(name, "vocalPreset('" + name + "')"))) +
+    "<div class=grid>" +
+    slider("Reverb %", vocalFx.reverb, 0, 100, "setVocalFx('reverb',x)") +
+    slider("Echo %", vocalFx.echo, 0, 100, "setVocalFx('echo',x)") +
+    slider("Doubler %", vocalFx.doubler, 0, 100, "setVocalFx('doubler',x)") +
+    slider("Compression %", vocalFx.comp, 0, 100, "setVocalFx('comp',x)") +
+    slider("Tone %", vocalFx.tone, 0, 100, "setVocalFx('tone',x)") +
+    slider("Mic level %", micGain, 25, 200, "micGain=x") +
+    "</div>" +
+    row(
+      btn(autoLevel ? "Auto-level on" : "Auto-level off", "autoLevel=!autoLevel;render()", autoLevel ? "on" : ""),
+      btn(monitorFx ? "Monitor FX on" : "Monitor FX off", "monitorFx=!monitorFx;render()", monitorFx ? "on" : ""),
+    ) +
+    "<p>Effects print on Listen mix, WAV and video. Stem stays dry. Phone mic: mono, 48 kHz ideal, voice processing off unless enabled below; use headphones with Monitor on.</p>"
+  );
+}
 function studio() {
   return (
     row(
@@ -2969,12 +3109,13 @@ function studio() {
     slider("Beat level", beatGain, 0, 130, "beatGain=x") +
     row(btn("Listen mix", "audMix()"), btn("WAV mix", "mix()")) +
     soundPanel() +
+    vocalFxPanel() +
     vocals
       .map(
         (v, i) =>
           row(
             btn("Take " + (i + 1), "solo(" + i + ")"),
-            btn("Stem", "exportWav(pool[vocals[" + i + "].id],'take-" + i + ".wav')"),
+            btn("Stem (dry)", "exportWav(pool[vocals[" + i + "].id],'take-" + i + ".wav')"),
             btn(
               v.mute ? "Unmute" : "Mute",
               "vocals[" + i + "].mute=!vocals[" + i + "].mute;render()",
@@ -2998,7 +3139,7 @@ function studio() {
 }
 async function inputs() {
   try {
-    let stream = await openStudioInput({ audio: true });
+    let stream = await openStudioInput(captureConstraints({ channelCount: { ideal: 1 } }));
     stream.getTracks().forEach((t) => t.stop());
     devices = (await navigator.mediaDevices.enumerateDevices()).filter(
       (d) => d.kind === "audioinput",
@@ -3018,16 +3159,29 @@ async function vocal(opts = {}) {
   let stream = null;
   try {
     stop();
-    if (!opts.source) stream = await openStudioInput(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
+    if (!opts.source) stream = await openStudioInput(captureConstraints({ deviceId: dev ? { exact: dev } : undefined, channelCount: { ideal: 1 } }));
     let nch = stream?.getAudioTracks()[0]?.getSettings?.().channelCount === 1 || opts.mono ? 1 : 2,
       node = await captureNode(nch);
     if (!node) return vocalCompressed(stream);
-    let src = opts.source || ctx.createMediaStreamSource(stream),
+    let raw = opts.source || ctx.createMediaStreamSource(stream),
+      src = ctx.createGain(),
       lat = opts.source && opts.latencyFrames != null ? opts.latencyFrames : latencyFrames(stream),
       fallback = null;
+    src.gain.value = micGain / 100;
+    raw.connect(src);
     if (mon && stream) {
-      monitor = ctx.createMediaStreamSource(stream);
-      monitor.connect(ctx.destination);
+      // Monitor through a limiter at safe level, never raw full-gain mic
+      // straight to the speaker (feedback + clipping on phones).
+      let limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -6; limiter.ratio.value = 20;
+      limiter.attack.value = 0.001; limiter.release.value = 0.1;
+      let monGain = ctx.createGain();
+      monGain.gain.value = 0.7;
+      monitor = { disconnect: () => { try { src.disconnect(monGain); } catch {} } };
+      src.connect(monGain);
+      if (monitorFx) monGain.connect(vocalChain(ctx, limiter));
+      else monGain.connect(limiter);
+      limiter.connect(ctx.destination);
     }
     let cap = startCapture(node, src, nch);
     transportFrame = null;
@@ -3047,10 +3201,12 @@ async function vocal(opts = {}) {
           let zero = transportFrame ?? fallback ?? take.first,
             ms = ((take.first - lat - zero) / ctx.sampleRate) * 1000;
           edgeFades(take.channels);
+          let level = autoLevelChannels(take.channels);
           vocals.push({ id: pool.push(toBuffer(take.channels)) - 1, gain: 85, ms: clamp(ms, -1000, 600000), mute: false });
           lastTake = { first: take.first, zero, lat, ms, drops: take.drops, exact: transportFrame != null };
           dirty = true;
-          say("Vocal take " + vocals.length + " ready • lossless • placed " + ms.toFixed(2) + " ms incl. " + ((lat / ctx.sampleRate) * 1000).toFixed(2) + " ms latency");
+          say("Vocal take " + vocals.length + " ready • lossless • placed " + ms.toFixed(2) + " ms incl. " + ((lat / ctx.sampleRate) * 1000).toFixed(2) + " ms latency" +
+            (level.peak >= 0.99 ? " • CLIPPED, lower Mic level" : level.scale > 1.05 ? " • auto-level +" + (20 * Math.log10(level.scale)).toFixed(1) + " dB" : ""));
         } catch (e) {
           say(e.message);
         }
@@ -3068,12 +3224,24 @@ async function vocal(opts = {}) {
   }
 }
 async function vocalCompressed(stream) {
+  if (!stream) throw Error("Microphone unavailable");
   try {
     let chunks = [],
-      r = (vrec = new MediaRecorder(stream));
+      mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"]
+        .find((m) => window.MediaRecorder?.isTypeSupported?.(m)),
+      r = (vrec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)),
+      latMs = latencyFrames(stream) / ctx.sampleRate * 1000;
     if (mon) {
-      monitor = ctx.createMediaStreamSource(stream);
-      monitor.connect(ctx.destination);
+      let src = ctx.createMediaStreamSource(stream),
+        limiter = ctx.createDynamicsCompressor(), monGain = ctx.createGain();
+      limiter.threshold.value = -6; limiter.ratio.value = 20;
+      limiter.attack.value = 0.001; limiter.release.value = 0.1;
+      monGain.gain.value = 0.7 * micGain / 100;
+      monitor = { disconnect: () => { try { src.disconnect(); } catch {} } };
+      src.connect(monGain);
+      if (monitorFx) monGain.connect(vocalChain(ctx, limiter));
+      else monGain.connect(limiter);
+      limiter.connect(ctx.destination);
     }
     r.ondataavailable = (e) => chunks.push(e.data);
     r.onstop = async () => {
@@ -3082,18 +3250,22 @@ async function vocalCompressed(stream) {
       stop();
       vrec = null;
       try {
-        let buf = await ctx.decodeAudioData(
-          await new Blob(chunks, { type: r.mimeType }).arrayBuffer(),
-        );
-        vocals.push({ id: pool.push(buf) - 1, gain: 85, ms: 0, mute: false });
+        let decoded = await ctx.decodeAudioData(
+            await new Blob(chunks, { type: r.mimeType }).arrayBuffer(),
+          ),
+          channels = range(decoded.numberOfChannels).map((ch) => decoded.getChannelData(ch).slice()),
+          level = autoLevelChannels(channels),
+          buf = toBuffer(channels, decoded.sampleRate);
+        vocals.push({ id: pool.push(buf) - 1, gain: 85, ms: clamp(-latMs, -1000, 600000), mute: false });
         dirty = true;
-        say("Vocal take " + vocals.length + " ready");
+        say("Vocal take " + vocals.length + " ready" +
+          (level.peak >= 0.99 ? " • CLIPPED, lower Mic level" : level.scale > 1.05 ? " • auto-level +" + (20 * Math.log10(level.scale)).toFixed(1) + " dB" : ""));
       } catch (e) {
         say(e.message);
       }
       render();
     };
-    r.start();
+    r.start(250);
     start();
     render();
     say("Recording • Vocals → End take");
@@ -3104,12 +3276,17 @@ async function vocalCompressed(stream) {
     say(e.message);
   }
 }
+let soloVoice = null;
 function solo(i) {
-  let s = ctx.createBufferSource();
+  init();
+  try { soloVoice?.stop(); } catch {}
+  let s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = pool[vocals[i].id];
-  s.connect(ctx.destination);
+  g.gain.value = vocals[i].gain / 100;
+  s.connect(g).connect(vocalChain(ctx, ctx.destination));
   voices.add(s);
-  s.onended = () => voices.delete(s);
+  soloVoice = s;
+  s.onended = () => { voices.delete(s); if (soloVoice === s) soloVoice = null; };
   s.start();
 }
 async function renderAudio(seconds) {
@@ -3121,7 +3298,7 @@ async function renderAudio(seconds) {
         ...vocals
           .filter((v) => !v.mute)
           .map((v) => pool[v.id].duration + v.ms / 1000),
-      );
+      ) + vocalTail();
   if (total > 900) throw Error("Render in sections of 15 minutes or less");
   let rate = exportRate();
   for (let attempt = 0; ; attempt++) {
@@ -3169,13 +3346,14 @@ function renderRest(c, chain, total) {
           t += stepDuration(s);
         }
   }
+  let vocalIn = vocals.some((v) => !v.mute) ? vocalChain(c, c.destination) : null;
   for (let v of vocals)
     if (!v.mute) {
       let s = c.createBufferSource(),
         g = c.createGain();
       s.buffer = pool[v.id];
       g.gain.value = v.gain / 100;
-      s.connect(g).connect(c.destination);
+      s.connect(g).connect(vocalIn);
       s.start(Math.max(0, v.ms / 1000), Math.max(0, -v.ms / 1000));
     }
 }
