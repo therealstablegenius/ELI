@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.env*
+.venv/
+node_modules/
+ELIProjects/
+*.sqlite*
+*.pulse
+*.wav
+*.mp4
+*.mov
+*.webm
+.DS_Store
