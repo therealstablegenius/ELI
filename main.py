@@ -96,14 +96,20 @@ class Station(BaseHTTPRequestHandler):
                 from blueback_link import status
 
                 return self.reply(store.encode(status()))
+            if action == "sync_status":
+                return self.reply(store.encode(ledger.sync_status(folder)))
             if action == "proxy":
                 return self.reply(
                     video.proxy(folder, payload["key"]).read_bytes(), 200, "video/mp4"
                 )
             if action == "queue":
-                from eli_aws_sync import enqueue
-
-                result = detail = {"id": enqueue(name)}
+                runtime = globals().get("RUNTIME")
+                if runtime:
+                    op = runtime.adapters.aws.enqueue(name)
+                else:
+                    from eli_aws_sync import enqueue
+                    op = enqueue(name)
+                result = detail = {"id": op}
             elif action == "movie":
                 result = detail = {
                     "path": str(
@@ -112,7 +118,10 @@ class Station(BaseHTTPRequestHandler):
                 }
             elif action == "suggest":
                 # This dedicated request thread never holds the local save lock.
-                result = detail = suggest()
+                from ai.ollama_bridge import adapter_suggestion
+
+                runtime = globals().get("RUNTIME")
+                result = detail = adapter_suggestion(runtime.adapters.ollama) if runtime else suggest()
             elif action == "accept":
                 values = payload["proposal"]
                 if isinstance(values, dict) and type(values.get("fallback")) is bool:
@@ -146,7 +155,8 @@ class Station(BaseHTTPRequestHandler):
             audit(ROOT, name, action, True, detail)
             self.reply(store.encode(result))
         except Exception as e:
-            audit(ROOT, str(name), action, False, str(e))
+            if action != "sync_status":
+                audit(ROOT, str(name), action, False, str(e))
             self.reply(str(e).encode(), 400, "text/plain")
 
 

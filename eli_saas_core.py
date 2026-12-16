@@ -1,11 +1,19 @@
 """Local revision ledger and replayable, tenant-scoped snapshot outbox."""
 
-import argparse, hashlib, json, os, random, re, sqlite3, time
+import argparse, hashlib, json, os, random, re, shlex, sqlite3, time
 from contextlib import closing
 from pathlib import Path
 from core.disk_store import encode
+from core.log import current_level, log_event
 
 MAX_ATTEMPTS = 8
+MULTIPART_BYTES = 8 * 1024**2
+
+
+def metric(event, key, revision, op_id, *, latency_ms=None, **values):
+    level = "error" if event.endswith(("failure", "conflict")) else "info"
+    log_event(event, level=level, tenant=key[0], project=key[1], revision=revision,
+              op_id=op_id, duration_ms=latency_ms, **values)
 
 
 def retry_time(attempts, clock, jitter):
@@ -47,6 +55,44 @@ def aws_client(service):
 
     cfg = Config(connect_timeout=4, read_timeout=60, retries={"max_attempts": 0})
     return boto3.client(service, config=cfg)
+
+
+def transfer_config():
+    from boto3.s3.transfer import TransferConfig
+
+    return TransferConfig(multipart_threshold=MULTIPART_BYTES, multipart_chunksize=MULTIPART_BYTES,
+                          max_concurrency=2, use_threads=True)
+
+
+def upload_asset(s3, bucket, key, path, expected=None):
+    """A failed managed transfer restarts with the same key, never appending."""
+    with path.open("rb") as stream:
+        size = os.fstat(stream.fileno()).st_size
+        checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+        if expected is not None and checksum != expected:
+            raise ValueError("Asset checksum failed")
+
+        def matches():
+            head = s3.head_object(Bucket=bucket, Key=key)
+            return (head.get("Metadata", {}).get("sha256") == checksum
+                    and head.get("ContentLength", size) == size)
+
+        try:
+            if matches():
+                return checksum
+        except Exception as exc:
+            if getattr(exc, "response", {}).get("Error", {}).get("Code") not in {
+                "404", "NoSuchKey", "NotFound"
+            }:
+                raise
+        stream.seek(0)
+        options = {"Config": transfer_config()} if size >= MULTIPART_BYTES else {}
+        s3.upload_fileobj(stream, bucket, key, ExtraArgs={
+            "Metadata": {"sha256": checksum}, "ChecksumAlgorithm": "SHA256"
+        }, **options)
+        if not matches():
+            raise OSError("Uploaded asset metadata or size mismatch")
+        return checksum
 
 
 def ident(s):
@@ -123,6 +169,7 @@ def revision(folder):
 
 def transition(folder, expected, action, writer):
     key = scope(folder)
+    depth = None
     with closing(db_for(folder)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         rev, prev = latest(db, key)
@@ -153,7 +200,13 @@ def transition(folder, expected, action, writer):
                VALUES(?,?,?,?,?,?,'pending',?)""",
             (h, *key, folder.name, rev + 1, ref, rev),
         )
-        return rev + 1, h
+        if current_level() in ("debug", "info"):
+            depth = db.execute(
+                "SELECT count(*) FROM pending WHERE tenant=? AND project=? AND status!='synced'", key
+            ).fetchone()[0]
+    if depth is not None:
+        metric("ledger_commit", key, rev + 1, h, outbox_depth=depth)
+    return rev + 1, h
 
 
 def verify_chain(folder):
@@ -246,25 +299,7 @@ def upload_snapshot(folder, s3, bucket, base, row):
         p = folder / rel
         if not p.resolve().is_relative_to(folder.resolve()):
             raise ValueError("Asset outside project")
-        with p.open("rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != p.stem:
-                raise ValueError("Asset checksum failed")
-            f.seek(0)
-            try:
-                head = s3.head_object(Bucket=bucket, Key=base + rel)
-                if head.get("Metadata", {}).get("sha256") == p.stem:
-                    continue
-            except Exception as e:
-                if getattr(e, "response", {}).get("Error", {}).get(
-                    "Code"
-                ) not in ["404", "NoSuchKey", "NotFound"]:
-                    raise
-            s3.upload_fileobj(
-                f,
-                bucket,
-                base + rel,
-                ExtraArgs={"Metadata": {"sha256": p.stem}},
-            )
+        upload_asset(s3, bucket, base + rel, p, p.stem)
     s3.put_object(Bucket=bucket, Key=base + f'records/{row["id"]}.json', Body=row["record"])
     s3.put_object(Bucket=bucket, Key=base + f'revisions/{row["revision"]}/{row["id"]}.json',
                   Body=data)
@@ -317,7 +352,7 @@ def drain(folder, s3, bucket, *, clock=time.time, jitter=random.random, fork=Fal
     with closing(db_for(folder)) as db:
         db.row_factory = sqlite3.Row
         rows = db.execute(
-            """SELECT p.*,h.record,h.previous FROM pending p LEFT JOIN history h ON h.hash=p.id
+            """SELECT p.*,p.id AS op_id,h.record,h.previous FROM pending p LEFT JOIN history h ON h.hash=p.id
                WHERE p.tenant=? AND p.project=? AND (p.status!='synced' OR ?)
                AND p.revision<=? ORDER BY p.revision""",
             (*key, fork, verified),
@@ -336,8 +371,8 @@ def drain(folder, s3, bucket, *, clock=time.time, jitter=random.random, fork=Fal
         if remote[0] and (remote[0] > verified or rows[remote[0] - 1]["id"] != remote[1]):
             raise Conflict(remote)
         rows = rows[remote[0]:]
-    for row in rows:
-        op, rev, attempts = row["id"], row["revision"], row["attempts"]
+    for index, row in enumerate(rows):
+        op, rev, attempts = row["op_id"], row["revision"], row["attempts"]
         if not fork:
             if row["status"] == "conflict":
                 raise Conflict((row["remote_revision"], row["remote_hash"]))
@@ -345,12 +380,16 @@ def drain(folder, s3, bucket, *, clock=time.time, jitter=random.random, fork=Fal
                 raise ValueError(f"Revision {rev} failed; inspect pending.error before retry")
             if row["next_attempt"] > clock():
                 break
+        started = time.monotonic()
+        depth = len(rows) - index
         try:
             validate_pending(row, key)
             if s3 is None:
                 s3 = aws_client("s3")
             sent += int(publish(folder, s3, bucket, base, key, row))
         except Conflict as exc:
+            metric("sync_conflict", key, rev, op, remote_revision=exc.remote[0], fork=fork,
+                   outbox_depth=depth, latency_ms=round(1000 * (time.monotonic() - started)))
             if not fork:
                 with closing(db_for(folder)) as db, db:
                     db.execute(
@@ -360,6 +399,8 @@ def drain(folder, s3, bucket, *, clock=time.time, jitter=random.random, fork=Fal
                     )
             raise
         except Exception as exc:
+            metric("sync_failure", key, rev, op, error_type=type(exc).__name__, fork=fork,
+                   outbox_depth=depth, latency_ms=round(1000 * (time.monotonic() - started)))
             if fork:
                 raise
             attempts += 1
@@ -378,6 +419,8 @@ def drain(folder, s3, bucket, *, clock=time.time, jitter=random.random, fork=Fal
                 db.execute(
                     "UPDATE pending SET status='synced',error=NULL,next_attempt=0 WHERE id=?", (op,)
                 )
+        metric("sync_success", key, rev, op, fork=fork, outbox_depth=depth - 1,
+               latency_ms=round(1000 * (time.monotonic() - started)))
     return sent
 
 
@@ -387,7 +430,7 @@ def status(folder):
         rev, op = latest(db, key)
         db.row_factory = sqlite3.Row
         rows = db.execute(
-            """SELECT revision,base_revision,id,status,attempts,next_attempt,error,
+            """SELECT revision,base_revision,id,id AS op_id,status,attempts,next_attempt,error,
                       remote_revision,remote_hash FROM pending
                WHERE tenant=? AND project=? AND status!='synced' ORDER BY revision""",
             key,
@@ -395,6 +438,69 @@ def status(folder):
     return dict(tenant_id=key[0], project_id=key[1], head=dict(revision=rev, hash=op),
                 pending=[dict(row) for row in rows if row["status"] != "conflict"],
                 conflicts=[dict(row) for row in rows if row["status"] == "conflict"])
+
+
+def sync_status(folder):
+    """Read a single local snapshot, without DDL, an audit insert or cloud calls."""
+    key = scope(folder)
+    command = "python3 eli_saas_core.py " + ("-- " if folder.name.startswith("-") else "")
+    command += shlex.quote(folder.name)
+    result = dict(state="empty", local_tip=dict(revision=0, hash="GENESIS"),
+                  remote_head=None, pending_count=0, conflict=None, choices=[],
+                  commands=dict(status=command + " status", fork=None))
+    path = folder.parent / "ledger.sqlite"
+    if not path.is_file():
+        return result
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.25)) as db:
+        db.execute("BEGIN")
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "history" not in tables:
+            return result  # audit-only workspace
+        revision_number, op = latest(db, key)
+        if not revision_number:
+            return result
+        result["local_tip"] = dict(revision=revision_number, hash=op)
+        if "pending" not in tables:
+            result["state"] = "failed"
+            return result
+        counts = dict(db.execute(
+            """SELECT status,count(*) FROM pending
+               WHERE tenant=? AND project=? GROUP BY status""", key))
+        result["pending_count"] = counts.get("pending", 0)
+        if counts.get("conflict"):
+            rev, base, op, remote, remote_hash = db.execute(
+                """SELECT revision,base_revision,id,remote_revision,remote_hash FROM pending
+                   WHERE tenant=? AND project=? AND status='conflict' ORDER BY revision LIMIT 1""",
+                key,
+            ).fetchone()
+            result.update(state="conflict_fork_required",
+                          conflict=dict(revision=rev, base_revision=base, op_id=op),
+                          remote_head=dict(revision=remote, hash=remote_hash),
+                          choices=["keep_local", "export_fork"])
+            result["commands"]["fork"] = "ELI_AWS=1 " + command + " sync --fork"
+        elif counts.get("failed") or sum(counts.values()) != revision_number:
+            result["state"] = "failed"
+        elif result["pending_count"]:
+            result["state"] = "pending"
+        else:
+            result["state"] = "synced"
+    return result
+
+
+def submit_sync(runtime, project, *, fork=False):
+    """Explicit desktop integration; no background sync is triggered by a save."""
+    if runtime.profile == "hosted" or os.getenv("ELI_AWS") != "1":
+        raise ValueError("Desktop AWS sync is disabled")
+    if not re.fullmatch("[A-Za-z0-9 _-]{1,60}", project) or not project.strip():
+        raise ValueError("Invalid project")
+    folder = runtime.workspace_root / project
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError("Invalid project folder")
+    cloud_scope(folder)
+    bucket = os.getenv("ELI_BUCKET")
+    if not bucket:
+        raise ValueError("Set ELI_BUCKET")
+    return runtime.submit("revision_sync", drain, folder, None, bucket, fork=fork)
 
 
 def main(argv=None):
