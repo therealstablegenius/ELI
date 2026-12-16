@@ -30,18 +30,17 @@ class Pulse extends AudioWorkletProcessor {
   trigger(i, vel) {
     let p = this.c.pads[i];
     if (!p || p.mute) return;
-    if (vel > 100 && p.layer != null)
-      p = { ...p, id: p.layer, rate: p.layerRate };
-    let b = this.mem[p.id];
+    const high=vel>100 && p.layer!=null;
+    let b=this.mem[high?p.layer:p.id];
     if (!b) return;
     let a = this.voices[0];
-    for (let v of this.voices) {
+    for(let n=0;n<this.voices.length;n++){let v=this.voices[n];
       if (p.group && p.group === v.group && v.live)
         v.left = Math.min(v.left, 64);
       if (!v.live || v.left < a.left) a = v;
     }
     let len = b[0].length,
-      rate = (p.rate / sampleRate) * 2 ** (p.tune / 12);
+      rate = ((high?p.layerRate:p.rate) / sampleRate) * 2 ** (p.tune / 12);
     a.live = true;
     a.group = p.group;
     a.b = b;

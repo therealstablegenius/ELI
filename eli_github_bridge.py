@@ -1,3 +1,5 @@
+from eli_saas_core import workspace_root
+
 """Import allowlisted media from local folders or exact Git commit objects."""
 
 import json, subprocess, hashlib, sys, os, re, tempfile
@@ -8,7 +10,7 @@ from eli_video_timeline import probe
 
 
 def ingest(project, alias, relative, commit=None):
-    root = Path(os.getenv("ELI_HOME", str(Path.home() / "ELIProjects")))
+    root = workspace_root()
     registry = json.loads(Path(__file__).with_name("eli_sources.json").read_text())
     src = Path(registry["roots"][alias]).expanduser().resolve(strict=True)
     if not re.fullmatch("[A-Za-z0-9 _-]{1,60}", project):

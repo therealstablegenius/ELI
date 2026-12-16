@@ -76,3 +76,18 @@ with sync_playwright() as p:
     assert t.evaluate(
         "selected===3 && clips.length===2 && vocals.length===1 && !!engine"
     )
+    t.evaluate("switchTo(10);cam()")
+    t.wait_for_timeout(600)
+    t.evaluate("cutLocal()")
+    assert t.evaluate(
+        "cutLog.length===1 && document.querySelector('#pg').srcObject!==null"
+    )
+    t.evaluate("endFeed();switchTo(0)")
+    for w, h in [(1024, 600), (800, 480), (390, 844)]:
+        t.set_viewport_size({"width": w, "height": h})
+        print(
+            "viewport",
+            w,
+            t.evaluate("[document.body.scrollWidth,document.body.scrollHeight]"),
+        )
+        t.screenshot(path=os.path.join(os.environ["TEST_DIR"], str(w) + ".png"))

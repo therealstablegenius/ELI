@@ -1,9 +1,53 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ELI V53 • Howard Rice Media</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101317;color:#eef3f4;font:15px system-ui;user-select:none}main{max-width:1250px;margin:auto;padding:10px}header,nav,.row,footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}header{margin-bottom:8px}strong{font:900 italic 23px Arial;letter-spacing:-1px;margin-right:auto}em,b{color:#ff995b}button,select,input{color:inherit;background:#282e36;border:1px solid #414853;border-radius:7px;min-height:42px;max-width:100%;padding:7px 12px;font:bold 14px system-ui;touch-action:manipulation}button{cursor:pointer}button:active,.on{background:#ff995b;color:#191717}.red{background:#ce4055;color:white}input[type=range]{padding:0;width:100%;accent-color:#ff995b}nav button{flex:1;padding:6px} @media(max-height:650px){article{max-height:calc(100vh - 147px);overflow:auto}#pads{height:calc(100vh - 147px)}article>*{margin-bottom:4px}}section{display:grid;grid-template-columns:1fr 1.12fr;gap:12px;margin:10px 0}#pads,#steps,.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#pads{height:clamp(260px,54vh,590px)}#pads button{touch-action:none;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:linear-gradient(#39424e,#272d35);border-bottom:4px solid #191c20;font-size:clamp(12px,1.4vw,18px);padding:7px}#pads small{display:block;color:#91dfce;margin-bottom:4px}#pads .sel{outline:2px solid #ff995b}#pads .hit{background:#a2f5dc;color:#102c2c}#pads .hit small{color:#102c2c}article{min-width:0;background:#191e24;padding:10px;border-radius:10px}article>*{margin-bottom:8px}.grid{grid-template-columns:1fr 1fr}label,footer,p{color:#b2c0cc;font-size:13px}#steps button{padding:4px;min-height:45px}.now{outline:2px solid #89ffe0}canvas{width:100%;height:100px;background:#0b1116;touch-action:none}footer{justify-content:space-between}output{color:#91dfce}#meter{font:16px monospace;color:#91dfce}a{color:#ff995b}@media(max-width:710px){section{grid-template-columns:1fr}#pads{height:300px}button,select{padding:6px}main{padding:6px}nav button{font-size:12px}}@media(max-height:540px){main{padding:5px}section{margin:6px 0}article{padding:5px}article>*{margin-bottom:4px}#steps{grid-template-columns:repeat(8,1fr)}button,select{padding:5px}#pads{height:295px}}
+:root{--ivory:#d8d4c9;--shadow:#68665f;--black:#24252a;--red:#b83533}
+body{background:#191a1e;font-family:Arial,sans-serif}
+main{margin:1vh auto;background:linear-gradient(115deg,#eeebe2,#bdbbb4);border-radius:16px;border:4px solid #77746f;box-shadow:inset 0 3px 2px #fff9,0 9px 0 #343434;max-width:1430px;padding:14px}
+header{color:#212127;border-bottom:3px solid var(--red);padding-bottom:9px}
+header strong{font-size:30px;letter-spacing:-2px}header em{color:#a12728}
+header strong small{display:block;font:700 9px Arial;letter-spacing:2px}
+header button,nav button,.rail button,#banks button{color:#181a1c;background:linear-gradient(#faf9f5,#c3c1b9);border:1px solid #73716d;box-shadow:0 3px 0 #68655f,inset 0 2px 0 #fff8;border-radius:4px;text-transform:uppercase;font:700 12px Arial;letter-spacing:.45px}
+nav button{background:linear-gradient(#52535a,#303137);color:white;min-width:66px;white-space:nowrap}
+nav .on,#banks .on,.rail .on{color:white;background:#ad3834;box-shadow:0 2px 0 #582324}
+#meter{background:#172928;color:#b3f3de;padding:11px;font:bold 18px monospace;border:3px inset #777;border-radius:4px}
+#play{background:#b4d5be}#rec{color:#a02025}#rec.red{background:#b22832;color:white}
+section{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:16px;margin:16px 0 8px}
+#deck{min-width:0;display:flex;flex-direction:column;gap:10px}
+#pads{height:auto;flex:1;background:#444344;border:4px inset #888580;padding:9px;border-radius:9px;gap:10px;grid-template-rows:repeat(4,1fr)}
+#pads button{background:linear-gradient(145deg,#69676b,#4b4a4e);border:1px solid #2c2b31;box-shadow:inset 1px 2px 3px #fff3,0 5px 0 #242328,0 6px 6px #141316;border-radius:7px;color:#f9f7ef;text-shadow:0 1px 1px #141414}
+#pads small{color:#e1ddd8;font:12px monospace}
+#pads .sel{outline:2px solid #ff7e54}#pads .hit{background:#c24c32;color:white;transform:translateY(3px)}
+#banks,.rail{display:flex;gap:7px;align-items:center;color:#25252a;font:bold 11px Arial;letter-spacing:1px}
+#banks button,.rail button{flex:1;min-width:0}
+#display{min-width:0;display:flex;flex-direction:column;gap:10px}
+article{height:clamp(355px,55vh,680px);max-height:none;overflow:auto;background:#101f25;border:9px solid #26282e;outline:2px solid #85837d;box-shadow:inset 0 0 18px #020507;border-radius:7px;scrollbar-width:thin}
+article button,article select{background:#243943;border-color:#45616a;border-radius:4px}
+article .on{background:#f3a057}
+.rail output{font:700 15px monospace;color:#29292b}
+footer,footer output{color:#282931;font:bold 12px Arial;line-height:1.5}
+#monitors{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+.feeds{background:#05090c;border:2px solid #5ebda6;min-width:0;position:relative;aspect-ratio:16/9}
+.feeds:last-child{border-color:#e85858}
+.feeds span{position:absolute;top:4px;left:4px;background:#102128de;color:white;padding:4px;font:11px monospace;z-index:1}
+.feeds video{width:100%;height:100%;position:absolute;object-fit:contain}
+#blue{display:none}#blue.active{display:block}
+#blue output{display:block;padding:8px 0;white-space:pre-wrap}
+#blue .row{margin-top:7px}
+#blue h3{margin:0;letter-spacing:1.5px;font-size:14px;color:#98ebdb}
+@media(max-height:680px) and (min-width:711px){main{padding:7px;margin:0}section{gap:10px;margin:10px 0 4px}article{height:calc(100dvh - 213px);min-height:243px;border-width:5px;padding:6px}nav{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));padding-bottom:4px}nav button{min-width:0;padding:3px;font-size:10px}#pads{gap:7px;padding:6px}header{margin-bottom:4px;padding-bottom:5px}#steps{grid-template-columns:repeat(8,1fr)}#steps button{min-height:36px}article>*{margin-bottom:3px}.grid input{min-height:32px}#pads button{font-size:12px}#pads small{margin-bottom:2px}}
+@media(max-width:710px){main{padding:7px}section{grid-template-columns:1fr}#deck{height:365px}nav{display:grid;grid-template-columns:repeat(4,1fr)}article{height:365px}#pads{gap:7px}#banks{font-size:10px}.rail button{font-size:10px}header strong{font-size:23px}#meter{font-size:14px}#pads button{padding:5px}}
 </style>
-<main><header><strong>ELI <em>V53</em></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
-<nav id=tabs></nav><section><div id=pads></div><article id=panel></article></section>
+<main><header><strong>ELI <em>V53</em><small>PRODUCTION STUDIO</small></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
+<nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=blue>
+<h3>BLUEBACK　/　VISION MIXER</h3>
+<div id=monitors><div class=feeds><span id=pvlabel>PVW • LOCAL</span><video playsinline muted id=pv></video></div><div class=feeds><span id=pglabel>PGM • LOCAL</span><video playsinline muted id=pg></video></div></div>
+<div class=row><button onclick="cam()">Camera</button><button onclick="cue()">Cue file</button><button onclick="cutLocal()" class=red>Cut</button><button onclick="endFeed()">Clear</button></div>
+<div class=row><button onclick="linkBB()">Link headend</button><button onclick="disconnectBB()">Unlink</button><button onclick="saveLog()">Cut list</button><button onclick="recordPG()" id=pgrec>Record PGM</button></div>
+<div class=row><a href="http://127.0.0.1:8787/studio/" target="_blank" rel="noopener">Open Blueback Studio ↗</a><a href="http://127.0.0.1:8787/" target="_blank" rel="noopener">Headend ↗</a></div><output id=statusBB>Local preview • No live broadcast</output>
+</div></article>
+<div class=rail><button onclick="nudge(-1)">−</button><output id=tempo>94 BPM</output><button onclick="nudge(1)">+</button><button onclick="tapTempo()">Tap</button><button onclick="switchTo(10)">Monitor</button></div></div>
+<div id=deck><div id=banks>PAD BANK <button onclick="choose(0)">A</button><button onclick="choose(1)">B</button><button onclick="choose(2)">C</button><button onclick="choose(3)">D</button></div><div id=pads></div></div></section>
 <footer><output id=msg role=status>Tap a pad or play the demo • Save before closing</output><span>HOWARD RICE MEDIA　/　01</span></footer>
 <input hidden type=file id=picker></main>
 <script type="text/plain" id=processor>
@@ -39,18 +83,17 @@ class Pulse extends AudioWorkletProcessor {
   trigger(i, vel) {
     let p = this.c.pads[i];
     if (!p || p.mute) return;
-    if (vel > 100 && p.layer != null)
-      p = { ...p, id: p.layer, rate: p.layerRate };
-    let b = this.mem[p.id];
+    const high=vel>100 && p.layer!=null;
+    let b=this.mem[high?p.layer:p.id];
     if (!b) return;
     let a = this.voices[0];
-    for (let v of this.voices) {
+    for(let n=0;n<this.voices.length;n++){let v=this.voices[n];
       if (p.group && p.group === v.group && v.live)
         v.left = Math.min(v.left, 64);
       if (!v.live || v.left < a.left) a = v;
     }
     let len = b[0].length,
-      rate = (p.rate / sampleRate) * 2 ** (p.tune / 12);
+      rate = ((high?p.layerRate:p.rate) / sampleRate) * 2 ** (p.tune / 12);
     a.live = true;
     a.group = p.group;
     a.b = b;
@@ -505,6 +548,11 @@ const btn = (name, cmd, cls = "") =>
       .join("") +
     "</select>";
 function render() {
+  $("blue").classList.toggle("active",page===10)
+  $("panel").hidden=page===10
+  $("tempo").textContent=bpm+" BPM"
+  document.querySelectorAll("#banks button").forEach((e,i)=>e.classList.toggle("on",i===bank))
+
   let p = pads[selected],
     h = "",
     grid = (...x) => "<div class=grid>" + x.join("") + "</div>";
@@ -519,6 +567,7 @@ function render() {
     "Disk",
     "Vocals",
     "Video",
+    "Blueback",
   ]
     .map((s, i) => btn(s, "switchTo(" + i + ")", page === i ? "on" : ""))
     .join("");
@@ -542,7 +591,7 @@ function render() {
         ),
       ) +
       grid(
-        slider("BPM", bpm, 40, 240, "bpm=x"),
+        slider("BPM", bpm, 40, 240, "bpm=x;$('tempo').textContent=x+' BPM'"),
         slider("Swing %", swing, 50, 75, "swing=x"),
       ) +
       "<b>Pad " +
@@ -783,6 +832,7 @@ function render() {
   if (page === 5) listPorts();
 }
 function switchTo(i) {
+ document.querySelector("article").scrollTop=0;
   init();
   if (preview) preview.stop();
   preview = null;
@@ -1215,7 +1265,7 @@ let bank = 0,
   sensitivity = 15,
   gap = 80,
   local = location.protocol === "http:",
-  revision = "",
+  revision = 0,
   dirty = false;
 function changeBank(x) {
   init();
@@ -1300,7 +1350,7 @@ async function save(auto = false) {
   try {
     let state = snapshot();
     if (local) {
-      let result = await api("save", { state, name: projectName, auto });
+      let result = await api("save", { state, name: projectName, auto,expected:revision }); revision=result.revision;
       say("Saved • " + result.path);
       dirty = false;
     } else download(JSON.stringify(state), "ELI.pulse");
@@ -1378,7 +1428,7 @@ async function disk(action) {
     if (action === "name") {
       let v = prompt("Project folder name", projectName);
       if (v && /^[A-Za-z0-9 _-]{1,60}$/.test(v)) {
-        projectName = v;
+        projectName = v;revision=0;
         dirty = false;
       }
       render();
@@ -1415,7 +1465,7 @@ async function disk(action) {
       autoCut();
       return;
     }
-    await openProject(await api(action, { name: projectName }));
+    let loaded=await api(action,{name:projectName});await openProject(loaded);revision=loaded.revision;
     say("Loaded " + projectName);
   } catch (e) {
     say(e.message);
@@ -1935,134 +1985,15 @@ async function exportMovie() {
     say(e.message);
   }
 }
-function edl() {
-  let durationMs = 0,
-    cuts = clips.map((c, i) => {
-      let atMs = durationMs;
-      durationMs += c.duration * 1000;
-      return {
-        source: c.key,
-        atMs,
-        note: "Source in " + c.start,
-        start: c.start,
-      };
-    });
-  download(buildEdl({ id: "ELI", fps: 30, durationMs }, cuts).edl, "ELI.edl");
-}
-
-function xmlEscape(x) {
-  return String(x)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
-// Timecode for supported rates. Drop-frame only for 29.97 / 59.94 (SMPTE).
-const FPS = {
-  23.976: { rate: 24000 / 1001, nominal: 24, drop: false },
-  24: { rate: 24, nominal: 24, drop: false },
-  25: { rate: 25, nominal: 25, drop: false },
-  29.97: { rate: 30000 / 1001, nominal: 30, drop: true },
-  30: { rate: 30, nominal: 30, drop: false },
-  50: { rate: 50, nominal: 50, drop: false },
-  59.94: { rate: 60000 / 1001, nominal: 60, drop: true },
-  60: { rate: 60, nominal: 60, drop: false },
-};
-function fpsSpec(fps) {
-  const s = FPS[String(fps)];
-  if (!s)
-    throw new Error(
-      `unsupported fps ${fps}; supported: ${Object.keys(FPS).join(", ")}`,
-    );
-  return s;
-}
-const pad = (n) => String(n).padStart(2, "0");
-function framesToTimecode(totalFrames, fps) {
-  const { nominal, drop } = fpsSpec(fps);
-  let f = Math.max(0, Math.floor(totalFrames));
-  if (drop) {
-    const dropPerMin = nominal === 30 ? 2 : 4;
-    const framesPer10Min = nominal * 600 - dropPerMin * 9;
-    const framesPerMin = nominal * 60 - dropPerMin;
-    const d = Math.floor(f / framesPer10Min),
-      m = f % framesPer10Min;
-    f +=
-      dropPerMin * 9 * d +
-      (m >= dropPerMin
-        ? dropPerMin * Math.floor((m - dropPerMin) / framesPerMin)
-        : 0);
-  }
-  const ff = f % nominal,
-    s = Math.floor(f / nominal) % 60,
-    min = Math.floor(f / (nominal * 60)) % 60,
-    h = Math.floor(f / (nominal * 3600)) % 24;
-  return `${pad(h)}:${pad(min)}:${pad(s)}${drop ? ";" : ":"}${pad(ff)}`;
-}
-function elapsedToTimecode(elapsedMs, fps, startFrames = 0) {
-  const { rate } = fpsSpec(fps);
-  return framesToTimecode(
-    startFrames + Math.floor((elapsedMs / 1000) * rate),
-    fps,
-  );
-}
-function timecodeToFrames(tc, fps) {
-  const { nominal, drop } = fpsSpec(fps);
-  const m = /^(\d{2}):(\d{2}):(\d{2})[:;](\d{2})$/.exec(tc);
-  if (!m) throw new Error(`bad timecode ${tc}`);
-  const [, h, min, s, ff] = m.map(Number);
-  let f = (h * 3600 + min * 60 + s) * nominal + ff;
-  if (drop) {
-    const d = nominal === 30 ? 2 : 4;
-    f -= d * (h * 60 + min - Math.floor((h * 60 + min) / 10));
-  }
-  return f;
-}
-// EDL (CMX3600-style) + xmeml XML from the cut log. Cuts carry timecode (SWX-03).
-// cuts: [{source, atMs (from take start), note?}]; take: {id, fps, durationMs}
-function buildEdl(take, cuts) {
-  const { rate, nominal, drop } = fpsSpec(take.fps);
-  const sorted = [...cuts].sort((a, b) => a.atMs - b.atMs);
-  const events = sorted.map((c, i) => {
-    const startF = Math.floor((c.atMs / 1000) * rate);
-    const endMs =
-      i + 1 < sorted.length ? sorted[i + 1].atMs : (take.durationMs ?? c.atMs);
-    const endF = Math.max(startF + 1, Math.floor((endMs / 1000) * rate));
-    return {
-      n: i + 1,
-      source: c.source,
-      startF,
-      endF,
-      sourceIn: framesToTimecode(Math.round(c.start * rate), take.fps),
-      sourceOut: framesToTimecode(
-        Math.round(c.start * rate) + endF - startF,
-        take.fps,
-      ),
-      recIn: framesToTimecode(startF, take.fps),
-      recOut: framesToTimecode(endF, take.fps),
-      note: c.note ?? "",
-    };
+function edl(){
+  const tc=f=>[Math.floor(f/108000),Math.floor(f/1800)%60,Math.floor(f/30)%60,f%30].map(n=>String(n).padStart(2,"0")).join(":");
+  let frame=0, lines=["TITLE: ELI","FCM: NON-DROP FRAME"];
+  clips.forEach((clip,i)=>{
+   const start=Math.round(30*clip.start),count=Math.max(1,Math.round(30*clip.duration));
+   lines.push([String(i+1).padStart(3,"0"),clip.key.slice(0,8),"V","C",tc(start),tc(start+count),tc(frame),tc(frame+count)].join("  "),"* FROM CLIP NAME: "+clip.key);
+   frame+=count;
   });
-  const lines = [
-    `TITLE: ${take.id}`,
-    `FCM: ${drop ? "DROP FRAME" : "NON-DROP FRAME"}`,
-    "",
-  ];
-  for (const e of events) {
-    lines.push(
-      `${String(e.n).padStart(3, "0")}  ${String(e.source).slice(0, 8).padEnd(8)} V     C        ${e.sourceIn} ${e.sourceOut} ${e.recIn} ${e.recOut}`,
-    );
-    lines.push(`* FROM CLIP NAME: ${e.source}${e.note ? " | " + e.note : ""}`);
-  }
-  const edl = lines.join("\n") + "\n";
-  const clips = events
-    .map(
-      (e) =>
-        `      <clipitem id="clip-${e.n}"><name>${xmlEscape(e.source)}</name><start>${e.startF}</start><end>${e.endF}</end><in>${e.startF}</in><out>${e.endF}</out><file id="file-${xmlEscape(e.source)}"><name>${xmlEscape(e.source)}</name></file></clipitem>`,
-    )
-    .join("\n");
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<xmeml version="5">\n  <sequence id="${xmlEscape(take.id)}">\n    <name>${xmlEscape(take.id)} pre-cut</name>\n    <rate><timebase>${nominal}</timebase><ntsc>${drop ? "TRUE" : "FALSE"}</ntsc></rate>\n    <media><video><track>\n${clips}\n    </track></video></media>\n  </sequence>\n</xmeml>\n`;
-  return { edl, xml, events };
+  download(lines.join("\r\n")+"\r\n","ELI.edl")
 }
 function midiExport() {
   let list = [],
@@ -2164,6 +2095,21 @@ async function layer() {
   };
   f.click();
 }
+
+let cueName='',pgName='',camStream,linkTimer,cutLog=[],pgRecorder,feedURLs=[],taps=[]
+function choose(i){init();changeBank(i);syncEngine()}
+function nudge(d){bpm=clamp(bpm+d,40,240);render();touchUpdate()}
+function tapTempo(){let t=performance.now();if(t-taps.at(-1)>1500)taps=[];taps.push(t);if(taps.length>5)taps.shift();if(taps.length>1){bpm=clamp(Math.round(60000*(taps.length-1)/(t-taps[0])),40,240);nudge(0)}}
+async function cam(){try{camStream?.getTracks().forEach(t=>t.stop());camStream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});let v=$('pv');v.srcObject=camStream;cueName='Camera';$('pvlabel').textContent='PVW • Camera';await v.play()}catch(e){say(e.message)}}
+function cue(){let f=$('picker');f.value='';f.multiple=false;f.accept='video/*';f.onchange=async()=>{let b=f.files[0];if(!b)return;let v=$('pv');v.srcObject=null;v.src=URL.createObjectURL(b);feedURLs.push(v.src);v.loop=true;cueName=b.name;$('pvlabel').textContent='PVW • '+cueName.slice(0,16);try{await v.play()}catch(e){say(e.message)}};f.click()}
+function cutLocal(){let p=$('pv'),g=$('pg');if(p.readyState<2)return say('Cue a file or camera first');if(pgRecorder?.state==='recording')return say('End the current take before cutting')
+let a=p.parentElement,b=g.parentElement;p.id='pg';g.id='pv';a.append(g);b.append(p);p.play().catch(()=>{});if(g.readyState>=2)g.play().catch(()=>{});[cueName,pgName]=[pgName,cueName];$('pglabel').textContent='PGM • '+pgName.slice(0,16);$('pvlabel').textContent='PVW • '+(cueName||'LOCAL').slice(0,16);cutLog.push({source:pgName,time:ctx.currentTime,pattern:pattern+1,step:currentStep+1,bpm});say('Local program • '+pgName)}
+function recordPG(){if(pgRecorder?.state==='recording'){pgRecorder.stop();return}let g=$('pg');if(!g.captureStream||g.readyState<2)return say('Cut a live source to program in Chromium first');let tracks=g.captureStream().getVideoTracks();if(!tracks.length)return;let chunks=[],r=pgRecorder=new MediaRecorder(new MediaStream(tracks));r.ondataavailable=e=>chunks.push(e.data);r.onstop=()=>{download(new Blob(chunks,{type:r.mimeType}),'ELI-camera.'+(r.mimeType.includes('mp4')?'mp4':'webm'));$('pgrec').textContent='Record PGM'};r.start();$('pgrec').textContent='End PGM';say('Recording silent program take')}
+function saveLog(){download(JSON.stringify(cutLog,null,2),'ELI-cuts.json')}
+function endFeed(){if(pgRecorder?.state==='recording')pgRecorder.stop();camStream?.getTracks().forEach(t=>t.stop());for(let id of ['pv','pg']){let v=$(id);v.pause();v.srcObject=null;v.removeAttribute('src');v.load();$(id+'label').textContent=id==='pv'?'PVW • LOCAL':'PGM • LOCAL'}feedURLs.forEach(u=>URL.revokeObjectURL(u));feedURLs=[];cueName=pgName=''}
+function disconnectBB(){clearInterval(linkTimer);$('statusBB').textContent='Local preview • No live broadcast'}
+async function linkBB(){disconnectBB();if(!local)return say('Start main.py to link a headend')
+async function poll(){try{let d=await api('blueback',{name:projectName});$('statusBB').textContent='HEADEND • '+d.state+'　PGM '+d.program+'　PVW '+d.preview+'\n'+d.sources.join('  /  ')}catch(e){disconnectBB();$('statusBB').textContent='Headend unavailable • local switching active';return false}return true}if(await poll())linkTimer=setInterval(poll,3000)}
 
 render();
 </script></html>

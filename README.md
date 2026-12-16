@@ -18,6 +18,14 @@ On Windows use `py -3 main.py`. Open http://127.0.0.1:8753/ on the same device i
 
 Opening ELI.html directly provides a portable sampler with file downloads. Use the local server for the complete disk, video and assistant controls. The desktop build targets Chromium. Other browsers, including mobile browsers, may restrict local files, microphones, MIDI, fullscreen or AudioWorklet.
 
+## Blueback monitor
+
+Tap Monitor or Blueback. Cue a local file or allow camera access, then press Cut to put preview on the local program monitor. Record PGM captures a silent clip in compatible Chromium builds. End the take before switching. Clear releases devices. Cut list exports a JSON log with the current beat position. These controls are local. No video is transmitted.
+
+For the private companion, run `python3 install_blueback.py` with authorized Git access or use the combined package. With Node 20+ installed, start `python3 launch_studio.py` instead of main.py for a loopback demo. Use Open Blueback Studio to access the separate multiview and production console. The companion retains its own authentication, pairing, preflight and recording rules. Never use demo tokens on a real show.
+
+For a running local headend, set ELI_BLUEBACK_TOKEN in the server environment and use Link headend for read-only program/preview IDs, source tally and state. The server reads localhost port 8787 every three seconds. Unlink stops polling. The monitors show local media, not decoded remote WHEP streams. The private Studio handles external sources. Use main.py alone when no companion is installed.
+
 ## Make a beat and video
 
 1. Press Play to hear pattern 1. Tap pads or use Z X C V, A S D F, Q W E R and 1 2 3 4 from the bottom row up. Overdub captures into the selected lane. A lit step triggers a note. Edit up to eight bars in each of eight patterns. The bar count is shared.
@@ -36,8 +44,8 @@ The manifest project.json points to content-addressed samples, patterns, chop_ma
 
 ## Integrations
 
-- The optional Ollama process listens at 127.0.0.1:11434. Set ELI_MODEL or install llama3.2 locally. Disk → Ask Ollama proposes a threshold and gap. Apply revalidates both before creating markers. Manual controls remain available offline. core/axiom0_kernel.py implements the supplied local invariants and logs server decisions. This is a standalone subset, with no connection to a separate Axiom0 installation. Individual pad hits and unsaved edits are not ledger transactions.
-- eli_sources.json records the original Blueback Broadcast EDL and timecode Git blob IDs. ELI adapts those modules for clip source offsets. Add a local directory or Git checkout under roots, for example `{"band":"/home/music/band"}`. Run `python3 eli_github_bridge.py Session band loops/kick.wav FULL_40_CHARACTER_COMMIT` using the actual commit ID, or omit the commit for local files. The file must exist in the checkout. Choose the copied file in Sample or Video. The importer checks paths, extensions and duration and records provenance. Only import trusted media. It never executes repository scripts.
+- Install Pydantic 2 for the optional proposal validator. The optional Ollama process listens at 127.0.0.1:11434. Set ELI_MODEL or install llama3.2 locally. Disk → Ask Ollama proposes a threshold and gap. Apply revalidates both before creating markers. Manual controls remain available offline. core/axiom0_kernel.py implements the supplied local invariants and logs server decisions. This is a standalone subset, with no connection to a separate Axiom0 installation. Individual pad hits and unsaved edits are not ledger transactions.
+- eli_sources.json records the original Blueback references. ELI generates 30 fps cut lists locally. Add a local directory or Git checkout under roots, for example `{"band":"/home/music/band"}`. Run `python3 eli_github_bridge.py Session band loops/kick.wav FULL_40_CHARACTER_COMMIT` using the actual commit ID, or omit the commit for local files. The file must exist in the checkout. Choose the copied file in Sample or Video. The importer checks paths, extensions and duration and records provenance. Only import trusted media. It never executes repository scripts.
 - Cloud is opt-in. See [AWS setup](AWS.md). Local use does not require credentials.
 
 ## Engineering and test scope

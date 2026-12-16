@@ -1,3 +1,5 @@
+from eli_saas_core import workspace_root
+import eli_saas_core as ledger
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from core import disk_store as store
 from core.axiom0_kernel import proposal, audit
@@ -6,7 +8,7 @@ from pathlib import Path
 import eli_video_timeline as video
 import json, os, re, threading, webbrowser, sys
 
-ROOT = Path(os.getenv("ELI_HOME", str(Path.home() / "ELIProjects")))
+ROOT = workspace_root()
 ROOT.mkdir(parents=True, exist_ok=True)
 lock = threading.Lock()
 HOST = "127.0.0.1:8753"
@@ -66,6 +68,10 @@ class Station(BaseHTTPRequestHandler):
             if not re.fullmatch("[A-Za-z0-9 _-]{1,60}", name) or not name.strip():
                 raise ValueError("Invalid folder name")
             folder = ROOT / name
+            if action == "blueback":
+                from blueback_link import status
+
+                return self.reply(store.encode(status()))
             if action == "queue":
                 from eli_aws_sync import enqueue
 
@@ -90,12 +96,24 @@ class Station(BaseHTTPRequestHandler):
                 with lock:
                     if action == "save":
                         auto = bool(payload.get("auto"))
-                        detail = store.save(folder, payload["state"], auto)
+                        if auto:
+                            if ledger.revision(folder) != payload.get("expected"):
+                                raise ValueError("Recall latest revision first")
+                            detail = store.save(folder, payload["state"], True)
+                            rev = ledger.revision(folder)
+                        else:
+                            rev, detail = ledger.transition(
+                                folder,
+                                payload.get("expected"),
+                                "save",
+                                lambda: store.save(folder, payload["state"]),
+                            )
                         if auto:
                             action = "autosave"
-                        result = {"path": str(folder)}
+                        result = {"path": str(folder), "revision": rev}
                     elif action in ["load", "previous", "forward", "recover"]:
                         result = store.load(folder, action)
+                        result["revision"] = ledger.revision(folder)
                         detail = result.get("index")
                     else:
                         raise ValueError("Unknown action")

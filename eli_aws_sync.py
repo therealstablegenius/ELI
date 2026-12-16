@@ -1,10 +1,13 @@
+from eli_saas_core import workspace_root
+from eli_saas_core import scope, prefix
+
 """Explicit separate-process cloud outbox. No import from the audio server."""
 
 import argparse, os, uuid, json, hashlib, sqlite3, re
 from pathlib import Path
 from core.disk_store import atomic, encode
 
-ROOT = Path(os.getenv("ELI_HOME", str(Path.home() / "ELIProjects")))
+ROOT = workspace_root()
 
 
 def enqueue(name, service="s3"):
@@ -18,7 +21,15 @@ def enqueue(name, service="s3"):
     job = uuid.uuid4().hex
     atomic(
         ROOT / "outbox" / (job + ".json"),
-        encode(dict(name=name, service=service, id=job)),
+        encode(
+            dict(
+                name=name,
+                service=service,
+                id=job,
+                tenant_id=scope(ROOT / name)[0],
+                project_id=scope(ROOT / name)[1],
+            )
+        ),
     )
     return job
 
@@ -55,7 +66,11 @@ def run():
     bucket = os.environ["ELI_BUCKET"]
     for path in sorted((ROOT / "outbox").glob("*.json")):
         j = json.loads(path.read_bytes())
-        key = "eli/" + j["id"] + "/"
+        tenant, project = scope(ROOT / j["name"])
+        if tenant == "local" or (j["tenant_id"], j["project_id"]) != (tenant, project):
+            raise ValueError("Outbox tenant or project mismatch")
+        base = prefix(tenant, project)
+        key = base + "archives/" + j["id"] + "/"
         s = j["service"]
         if not re.fullmatch("[A-Za-z0-9 _-]{1,60}", j["name"]) or not re.fullmatch(
             "[a-f0-9]{32}", j["id"]
@@ -65,6 +80,8 @@ def run():
         if s == "s3":
             archive(client("s3"), bucket, ROOT / j["name"], key)
         elif s == "batch":
+            if not j["source"].startswith("s3://" + bucket + "/" + base):
+                raise ValueError("Batch source outside project")
             j["remote"] = client("batch").submit_job(
                 jobName="ELI-" + j["id"],
                 jobQueue=os.environ["ELI_QUEUE"],
@@ -96,6 +113,7 @@ def run():
         elif s == "mediaconvert":
             j["remote"] = client("mediaconvert").create_job(
                 Role=os.environ["ELI_ROLE"],
+                UserMetadata={"tenant_id": tenant, "project_id": project},
                 Settings=j["settings"],
                 ClientRequestToken=j["id"],
             )["Job"]["Id"]
