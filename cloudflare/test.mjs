@@ -247,6 +247,17 @@ const [access,reader] = redeemed.headers.getSetCookie().map(v=>v.split(';')[0])
 const betaCookie = access+'; '+reader
 const tenant = (await dispatch('/api/projects','GET',betaCookie,200)).account.customer
 assert.match(tenant,new RegExp('^beta_'+beta.id+'_[0-9A-F]{32}$'))
+for (const prior of [betaCookie,access,reader]) {
+  const reopened = await send('beta',200,prior,betaBody)
+  assert.equal((await reopened.json()).expires,beta.expires)
+  assert.deepEqual(reopened.headers.getSetCookie().map(v=>v.split(';')[0]),[access,reader])
+}
+const otherInvite = await mintBeta(licenseSecret,5)
+const switched = cookieOf(await send('beta',200,betaCookie,{code:otherInvite.code}))
+assert.match((await dispatch('/api/projects','GET',switched,200)).account.customer,
+  new RegExp('^beta_'+otherInvite.id+'_[0-9A-F]{32}$'))
+const untrusted = cookieOf(await send('beta',200,access+'x',betaBody))
+assert.notEqual((await dispatch('/api/projects','GET',untrusted,200)).account.customer,tenant)
 const second = cookieOf(await send('beta',200,'',betaBody))
 const secondTenant = (await dispatch('/api/projects','GET',second,200)).account.customer
 assert.notEqual(secondTenant,tenant)
@@ -271,6 +282,8 @@ const clock = Date.now
 try {
   Date.now = () => beta.expires*1000
   await send('beta',403,'',betaBody)
+  await send('beta',403,betaCookie,betaBody)
+  await send('beta',403,reader,betaBody)
   assert.equal((await get('plan',200,betaCookie)).tracks,16)
   assert.deepEqual((await dispatch('/api/projects','GET',reader,200)).account,
     {customer:tenant,active:false,plan:'beta',beta:true,expires:beta.expires})
