@@ -62,5 +62,15 @@ Queue extra jobs with `python3 eli_aws_sync.py queue Session SERVICE [ARGUMENT]`
 | events | Default EventBridge bus |
 | dynamo | ELI_TABLE with string primary key id |
 | lambda | ELI_FUNCTION, asynchronous event |
+| transcribe | S3 URI argument under the project prefix; ELI_LANGUAGE (default en-US). Transcript lands in the archive prefix. |
+| polly | Settings JSON argument {"text": "...", "voice": "Joanna"}; MP3 written to the archive prefix. |
+| bedrock | ELI_MODEL plus settings JSON argument (the model request body). |
+| rekognition | S3 video URI argument under the project prefix; label detection job. |
+| comprehend | Settings JSON argument {"text": "..."}; sentiment. |
+| translate | Settings JSON argument {"text": "...", "from": "auto", "to": "en"}. |
+| textract | S3 document URI argument under the project prefix; text detection job. |
+| sqs | ELI_QUEUE_URL; project event message. |
+| sns | ELI_TOPIC; project event notification. |
+| stepfunctions | ELI_STATE_MACHINE; execution named after the job. |
 
 Configure ELI_BUCKET for the worker even for non-S3 jobs. Queueing sends no requests. The worker runs independently of playback. It does not provision AWS resources, manage Cognito users, supply a GPU container or track remote jobs through completion.

@@ -1,7 +1,7 @@
 [hidden]{display:none!important}
 :root{--gold:#f8b95f;--paper:#fbf3e5;--line:#ffffff29;--dim:#bdb5ab}
 #sleeve,#locker{font-family:Arial,Helvetica,sans-serif;color:var(--paper);user-select:text;background:#100f0d}
-#sleeve{isolation:isolate;min-height:100svh;display:flex;flex-direction:column;padding:0 max(5.1vw,(100vw - 1510px)/2);background:radial-gradient(ellipse 70% 82% at 81% 45%,#38211588,transparent 88%),linear-gradient(111deg,#12110f,#0d0d0c 55%,#15100e);overflow:hidden}
+#sleeve{isolation:isolate;min-height:100svh;display:flex;flex-direction:column;padding:0 max(5.1vw,(100vw - 1510px)/2);background:radial-gradient(ellipse 70% 82% at 81% 45%,#38211588,transparent 88%),linear-gradient(111deg,#12110f,#0d0d0c 55%,#15100e);overflow-x:clip}
 #sleeve button,#locker button,#locker a{display:inline-flex;align-items:center;justify-content:center;gap:.85em;border:1px solid transparent;background:none;color:inherit;font:600 15px/1.2 Arial;cursor:pointer;border-radius:6px;min-height:44px;padding:10px 15px;text-decoration:none;transition:background .17s,color .17s,transform .17s}
 #sleeve button:hover,#locker :is(button,a):hover{color:var(--gold);background:#ffffff09}
 #sleeve :focus-visible,#locker :focus-visible{outline:3px solid var(--gold);outline-offset:4px}
@@ -83,3 +83,20 @@
 @media(max-width:365px){#sleeve .topnav button{padding:6px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){#sleeve button,#locker button{transition:none}}
 #locker input{color:var(--paper)}#locker h3{margin-top:14px}#locker .plan h3{margin-top:0}#locker .ctas{margin-bottom:10px}
+
+.pricing{border-top:1px solid var(--line);padding:clamp(34px,6vh,64px) 0 clamp(40px,7vh,72px)}
+.pricing h2{font:700 clamp(28px,3.4vw,48px)/1.08 Arial;letter-spacing:-.04em;margin:.35em 0 .8em;max-width:18em}
+.pricing h2 i{font:italic 1.05em Georgia,"Times New Roman",serif;color:var(--gold)}
+.tiers{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:980px}
+.tier{border:1px solid var(--line);border-radius:12px;padding:24px;background:#ffffff06}
+.tier.pick{border-color:#f8b95f88;background:#f8b95f0d}
+.tier h3{margin:0;font-size:15px;letter-spacing:2.4px;text-transform:uppercase;color:var(--gold)}
+.tier .price{font:700 clamp(40px,4.6vw,60px)/1 Arial;letter-spacing:-.04em;margin:12px 0 2px}
+.tier .per{margin:0 0 16px;color:var(--dim);font-size:14px}
+.tier ul{margin:0 0 20px;padding:0;list-style:none}
+.tier li{padding:7px 0 7px 24px;position:relative;font-size:15px;line-height:1.45;color:#e6ddcf;border-top:1px solid #ffffff14}
+.tier li:before{content:"";position:absolute;left:2px;top:14px;width:9px;height:9px;border-radius:2px;background:var(--gold)}
+.tier button{width:100%}
+.founder{font-size:14px;line-height:1.5;color:#e6ddcf;margin:16px 0 0}
+.trust{max-width:980px;color:var(--dim);font-size:14px;line-height:1.6;margin:22px 0 0}
+@media(max-width:760px){.tiers{grid-template-columns:1fr}.tier{padding:20px}}

@@ -26,6 +26,8 @@
     window.scrollTo(0,0)
   }
   el('enterStudio').onclick=()=>deskView()
+  home.querySelectorAll('.startFree').forEach(b=>b.onclick=()=>deskView())
+  home.querySelectorAll('.planOpen').forEach(b=>b.onclick=()=>el('plansLink').click())
   el('coverBtn').onclick=()=>{
     // Never cover the recording controls or discard a take to show the launcher.
     const guide=(tab, action, message)=>{
@@ -58,8 +60,8 @@
     view.replaceChildren()
     if(!dialog.open)dialog.showModal()
     for(const [name,detail] of [
-      ['Free · 16 tracks','Play 16 pads per track, sample, record vocals, mix, edit video and export. Save in this browser or download a portable copy from Disk.'],
-      ['Studio · 64 tracks','Expand your sessions, use the Studio sound pack and keep more project versions. Checkout is currently closed.']]){
+      ['Free · $0 forever · 16 tracks','Play 16 pads per track, sample, record vocals with effects, mix, edit video and export. Save in this browser or download a portable copy from Project. No account.'],
+      ['Studio · $7.99/month or $59/year · 64 tracks','Everything in Free, plus 64 tracks, per-track mixer controls, the Studio sound pack and plugins, and 64-track project save and export. Founder lifetime is $149 once — Studio forever, no renewals. Checkout opens soon; beta access is free while it does.']]){
       const plan=text('div','','plan')
       plan.append(text('h3',name),text('p',detail))
       view.append(plan)
