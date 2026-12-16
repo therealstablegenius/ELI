@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const HASHED_ASSET_RE = /^assets\/.+\.[0-9a-f]{8}(?:\.[^./]+)?$/
 const ASSET_REF_RE = /assets\/[A-Za-z0-9_./-]+/g
-const DYNAMIC_ASSET_RE = /assets\/[^"'`\s)]*(?:\$\{|['"]\s*\+)/
+const DYNAMIC_ASSET_RE = /assets\/(?:[^"'`\s)]+['"]\s*\+|[^"'`\s)]*\$\{)/
 const LEGACY_SKIN_RE = /'url\("assets\/panel'\s*\+\s*([A-Za-z_$][\w$]*)\s*\+\s*'\.webp"\)'/g
 const ALLOWED_ASSET_EXTS = new Set(['.js', '.mjs', '.css', '.json', '.webp', '.png', '.jpg', '.jpeg', '.svg', '.avif', '.woff2', '.txt'])
 const FORBIDDEN_FILE_RE = /(?:^|\/)(?:\.[^/]+|.*\.map|.*\.sqlite.*|.*\.db(?:-wal|-shm|-journal)?|.*\.pem|.*\.key|studio(?:-pack)?\.json)$/i
@@ -30,7 +30,7 @@ export function buildHeaders() {
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '  X-Frame-Options: DENY',
     '  Permissions-Policy: microphone=(self), camera=(self), midi=(self), fullscreen=(self), display-capture=(), geolocation=(), payment=(), usb=()',
-    "  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    "  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     '',
     '/',
     '  Cache-Control: no-cache',
@@ -87,8 +87,9 @@ export function validatePublic(outDir) {
   if (!html.includes('window.__ELI_ASSETS__=')) {
     throw new Error('public/index.html is missing the window.__ELI_ASSETS__ manifest.')
   }
-  if (DYNAMIC_ASSET_RE.test(html)) {
-    throw new Error('public/index.html still contains an unrewritten dynamic assets/ expression.')
+  const dynMatch = html.match(DYNAMIC_ASSET_RE)
+  if (dynMatch) {
+    throw new Error(`public/index.html still contains an unrewritten dynamic assets/ expression (${dynMatch[0]}); use eliAsset() instead.`)
   }
 
   const refs = html.match(ASSET_REF_RE) || []
@@ -181,8 +182,9 @@ export function build(baseDir) {
       return `'url("'+[${panels.join(',')}][${varName}]+'")'`
     })
 
-    if (DYNAMIC_ASSET_RE.test(html)) {
-      throw new Error('ELI.html contains an unsupported dynamic assets/ expression that cannot be hashed.')
+    const dynMatch = html.match(DYNAMIC_ASSET_RE)
+    if (dynMatch) {
+      throw new Error(`ELI.html contains an unsupported dynamic assets/ expression (${dynMatch[0]}) that cannot be hashed; use eliAsset() instead.`)
     }
 
     html = html.replace(ASSET_REF_RE, (match) => {
