@@ -3,7 +3,7 @@
 (() => {
   'use strict'
   const api = '/api/projects'
-  let view, job
+  let view, job, badgeTimer
   const hex = buffer => Array.from(new Uint8Array(buffer), n => n.toString(16).padStart(2,'0')).join('')
   const size = n => n >= 2**30 ? (n / 2**30).toFixed(2)+' GiB' : (n / 2**20).toFixed(2)+' MiB'
   const detail = p => 'Revision '+p.revision+' · '+size(p.size)+' · '+new Date(p.updated).toLocaleString()
@@ -77,9 +77,20 @@
       } catch (e) { done(reject,e) }
     }).finally(()=>URL.revokeObjectURL(url))
   }
-  function progress(task,message,percent) {
+  // This reports the transfer, not a continuously synced edit state. A completed
+  // transfer says nothing about newer local changes or a subsequently opened beat.
+  function badge(task,text,tone='',temporary=false) {
+    if (job!==task) return
+    clearTimeout(badgeTimer)
+    task.host.cloudStatus?.(text,tone)
+    if (temporary) badgeTimer=setTimeout(()=>task.host.cloudStatus?.(null),8000)
+  }
+  function progress(task,message,percent,label=message,tone='') {
     task.message = message
     task.percent = percent
+    task.label = label
+    task.tone = tone
+    badge(task,label,tone)
     if (view && task===job) {
       view.status.textContent = message
       if (percent == null) view.progress.removeAttribute('value')
@@ -129,7 +140,7 @@
     showTransfer()
     try {
       if (!task.file) {
-        progress(task,'Preparing audio and saving in this browser…')
+        progress(task,'Preparing audio and saving in this browser…',null,'Preparing local copy…')
         const file = task.file = await host.exportPortable((state,tools)=>prepare(state,tools,signal))
         task.id = file.base?.id || crypto.randomUUID()
         task.title = file.base?.title || file.title.trim() || 'Session'
@@ -143,6 +154,7 @@
         const {status,data} = navigator.onLine ? await put(task) : {status:0}
         if (status===409 && data?.head) {
           task.conflict = data.head
+          badge(task,'Conflict · Disk → Cloud','warn')
           showTransfer()
           if (view) refresh(view).catch(()=>{})
           else host.say('Cloud conflict • open Disk → Cloud to choose')
@@ -150,18 +162,23 @@
         }
         if (status===200 && data?.id===task.id && data.revision===task.base+1) {
           await task.file.commit({id:data.id,revision:data.revision,title:data.title})
-          finish('Saved to cloud · Revision '+data.revision)
+          finish('Saved to cloud · Revision '+data.revision,'Uploaded revision '+data.revision)
           return
         }
         if ((status && status!==429 && status<500) || status===501 || attempt>=5)
           throw Error('Saved locally. '+(data?.error || 'Cloud unavailable. Retry when connected.'))
         const seconds = Math.ceil((0.75 + Math.random()*0.5)*2**attempt)
-        progress(task,'Saved locally. Connection interrupted. Retrying in '+seconds+' s…')
+        progress(task,'Saved locally. Connection interrupted. Retrying in '+seconds+' s…',null,
+          'Local copy saved · Retrying…','warn')
         await backoff(seconds*1000,signal)
       }
-    } catch (e) { finish(signal.aborted?'Cloud save cancelled.':e.message) }
+    } catch (e) {
+      if (signal.aborted) finish('Cloud save cancelled.','Cancelled','off')
+      else finish(e.message,'Save not confirmed · Disk → Cloud','bad')
+    }
   }
-  function finish(message) {
+  function finish(message,label,tone) {
+    badge(job,label,tone,true)
     notify(message)
     job = null
     showTransfer()
@@ -174,10 +191,10 @@
     save.disabled = !!job
     if (!job || !view.host.customer()) return
     const task = job
-    const cancel = button('Cancel',()=>task.conflict ? finish('Kept your local save.') : task.controller.abort())
+    const cancel = button('Cancel',()=>task.conflict ? finish('Kept your local save.','Local copy kept','off') : task.controller.abort())
     if (!task.conflict) {
       transfer.append(bar,cancel)
-      progress(task,task.message || 'Preparing…',task.percent)
+      progress(task,task.message || 'Preparing…',task.percent,task.label,task.tone)
       return
     }
     const rev = task.conflict.revision
@@ -192,7 +209,7 @@
       for (const b of transfer.children) b.disabled = true
       try {
         await open(task.id,null,false,true)
-        finish('Cloud version opened. Your local save is still available.')
+        finish('Cloud version opened. Your local save is still available.','Opened cloud version')
       } finally { for (const b of transfer.children) b.disabled = false }
     }),button('Overwrite cloud',()=>{ task.base=rev; return upload(task) }))
     transfer.append(cancel)
