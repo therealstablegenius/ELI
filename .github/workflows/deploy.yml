@@ -26,21 +26,13 @@ jobs:
           node-version-file: cloudflare/.node-version
           cache: npm
           cache-dependency-path: cloudflare/package-lock.json
-      - name: Python syntax
-        run: python -m compileall -q .
-      - name: Python unit tests
-        run: PYTHONPATH=. python -m unittest tests/test_ledger.py tests/test_aws_sync.py
-      - name: Sequencer clock
-        run: node tests/clock.cjs
-      - name: Worker tests and Wrangler dry run
-        working-directory: cloudflare
-        run: |
-          npm ci
-          npm test
-          npm run check
+      - name: Install hosted test dependencies
+        run: python -m pip install -q -r requirements-hosted.txt
+      - name: Fast gate (syntax, unit tests, clock, Worker tests, Wrangler dry run)
+        run: bash tests/fast.sh
 
   deploy:
-    # Publishes to workers.dev only from main, and only once the Cloudflare secrets exist.
+    # Publishes the production Worker only from main, and only once the Cloudflare secrets exist.
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -55,7 +47,8 @@ jobs:
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not set. Skipping deploy."
+            echo "::warning::Deployment skipped. Configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the production environment."
+            echo '### Deployment skipped because Cloudflare credentials are incomplete' >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/checkout@v7
         if: steps.secrets.outputs.ready == 'true'

@@ -41,7 +41,7 @@ footer,footer output{color:#282931;font:bold 12px Arial;line-height:1.5}
 body{background:#111518 var(--skin) center/cover fixed;color:#f8f4e7}
 main{background:linear-gradient(100deg,#090e12a8,#0a1624a8),var(--skin) center/cover;border:1px solid #827762;box-shadow:0 15px 36px #0008;color:#eee;max-width:1390px;margin:3vh auto;padding:18px}
 header,header em,#banks,.rail,.rail output,footer,footer output{color:#f5d29d}header{border-color:#aa7b45}header strong{color:white}
-nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4px}nav button{min-width:0;font-size:11px;padding:2px;letter-spacing:0}
+nav{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));padding-bottom:4px}nav button{min-width:0;font-size:11px;padding:2px;letter-spacing:0}
 #pads{background:#090e12bb;border:1px solid #625c50;padding:10px 10px 14px}
 #pads button{background:linear-gradient(150deg,#485057,#272c32);box-shadow:inset 0 2px 3px #ffffff2e,0 5px 0 #090b0d;border-color:#636a70}
 #pads .sel{outline:2px solid #ffb95b}#pads .hit{background:#bd5c26}
@@ -53,9 +53,29 @@ nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4
 @media(max-width:1060px){nav button{font-size:10px}main{margin:0;padding:7px}#banks label{font-size:10px}}
 @media(max-width:910px){nav{display:flex;overflow-x:auto;flex-wrap:nowrap}nav button{flex:none;min-width:62px}#panel>*{margin-bottom:4px}}
 @media(max-height:660px){main{padding:6px;margin:0}article{height:calc(100dvh - 206px)}}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input,canvas{-webkit-tap-highlight-color:transparent}#pads,#pads button{touch-action:none;-webkit-touch-callout:none}canvas{touch-action:none}
+@media(pointer:coarse){header button,nav button,.rail button,#banks button,#banks select,article button,article select{min-height:44px}#pads button,#steps button{min-height:44px}#matrix button{min-height:36px}}
+#badges{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}#badges:empty{display:none}#badges span{font:700 10px Arial;letter-spacing:.6px;text-transform:uppercase;padding:2px 6px;border:1px solid #5ebda6;border-radius:9px;color:#b3f3de;background:#0b1a1cbb;white-space:nowrap}
+#badges .warn{border-color:#ffb665;color:#ffd9a6}#badges .bad{border-color:#e85858;color:#ffc4c4}#badges .off{border-color:#68707a;color:#c2cad2}
+#plans{width:min(600px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:14px 16px;background:#0d151b;color:#eee;border:1px solid #827762;border-radius:10px;box-shadow:0 15px 36px #000b;font:14px system-ui;user-select:text}
+#plans [hidden]{display:none!important}#plans::backdrop{background:#05080bcc}
+#plans h2{margin:0 auto 0 0;font:900 italic 21px Arial;letter-spacing:-.5px;color:white}#plans h3{margin:0 0 4px;font:700 14px Arial;letter-spacing:.5px;color:#f5d29d}
+#plans p{margin:6px 0;color:#c9d3da}#plans ul{margin:4px 0;padding-left:18px;color:#c9d3da;line-height:1.45}#plans .row{margin:8px 0}
+#plans .close{margin-left:auto;min-width:42px}#plans .compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+#plans .compare section{display:block;margin:0;padding:8px 10px;border:1px solid #3d4650;border-radius:7px;background:#141e25}#plans .compare .pick{border-color:#ffb665}
+#plans fieldset{border:1px solid #3d4650;border-radius:7px;margin:8px 0;padding:6px 8px;display:grid;gap:6px}#plans legend{color:#f5d29d;font:700 12px Arial;letter-spacing:1px;text-transform:uppercase;padding:0 4px}
+#plans .period{display:flex;align-items:center;gap:10px;min-height:46px;padding:4px 8px;border:1px solid #414853;border-radius:7px;background:#1b252d;color:#eee;font-size:14px;cursor:pointer}
+#plans .period:has(input:checked){border-color:#ffb665;background:#2b2a22}#plans .period input{min-height:0;width:20px;height:20px;accent-color:#ff995b;flex:none}
+#plans .period small{display:block;color:#91dfce;font-size:12px}#plans .trial{color:#91dfce}#plans .warn{color:#ffcf8a;border-left:3px solid #ff995b;padding-left:8px}
+#plans .restore{border-top:1px solid #3d4650;margin-top:10px;padding-top:6px}#plans .restore label{color:#c9d3da;font-size:13px}#plans .restore input{flex:1;min-width:0;font:15px monospace;user-select:text}
+#plans .keybox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}#plans code{flex:1;min-width:0;padding:10px;background:#05090c;border:1px solid #5ebda6;border-radius:6px;color:#b3f3de;font:bold 15px monospace;overflow-wrap:anywhere;user-select:all}
+#plans .legal{display:block;border-top:1px solid #3d4650;margin-top:8px;padding-top:4px}#plans .legal p{font-size:12px;color:#9fb0bc;margin:3px 0}#plans .switch{border-top:1px solid #3d4650;margin-top:8px}#plans .on{color:#191717}#plans output{display:block;min-height:1.2em;color:#ffb665}#plans :focus-visible{outline:2px solid #ffb665;outline-offset:2px}
+@media(min-width:561px){#plans fieldset{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}#plans .period{align-items:flex-start;padding:8px}}
+@media(max-height:720px) and (min-width:561px){#plans{padding:10px 14px}#plans ul{line-height:1.3;font-size:13px}#plans .compare{margin:4px 0}#plans .compare section{padding:6px 8px}#plans .compare p{display:none}#plans p{margin:4px 0}#plans .row{margin:5px 0}#plans fieldset{margin:4px 0;padding:4px 8px 6px}#plans .legal{margin-top:4px}}
+@media(max-width:560px){#plans{padding:10px}#plans .compare{grid-template-columns:1fr}#plans h2{font-size:18px}}
 </style>
 <main><header><strong>ELI <em>V53</em><small>PRODUCTION STUDIO</small></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
-<nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=blue>
+<nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=plugrack hidden></div><div id=blue>
 <h3>BLUEBACK　/　VISION MIXER</h3>
 <div id=monitors><div class=feeds><span id=pvlabel>PVW • LOCAL</span><video playsinline muted id=pv></video></div><div class=feeds><span id=pglabel>PGM • LOCAL</span><video playsinline muted id=pg></video></div></div>
 <div class=row><button onclick="cam()">Camera</button><button onclick="cue()">Cue file</button><button onclick="cutLocal()" class=red>Cut</button><button onclick="endFeed()">Clear</button></div>
@@ -64,56 +84,687 @@ nav{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));padding-bottom:4
 </div></article>
 <div class=rail><button onclick="nudge(-1)">−</button><output id=tempo>94 BPM</output><button onclick="nudge(1)">+</button><button onclick="tapTempo()">Tap</button><button onclick="switchTo(10)">Monitor</button></div></div>
 <div id=deck><div id=banks><select id=trk aria-label="Active track" onchange="choose(+this.value)"></select><button onclick="switchTo(11)">Tracks</button><label>HIT <b id=velnum></b><input id=vel aria-label="Pad velocity" type=range min=1 max=127 oninput="velocity=+this.value;$('velnum').textContent=velocity"></label><label>MASTER <b id=levelnum></b><input id=level aria-label="Master boost" type=range min=-24 max=12 oninput="master=+this.value;$('levelnum').textContent=master+' dB';syncEngine()"></label></div><div id=pads></div></div></section>
-<footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span>HOWARD RICE MEDIA　/　01</span></footer>
+<footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span id=badges role=group aria-label="Status"></span><span>HOWARD RICE MEDIA　/　01</span></footer>
 <input hidden type=file id=picker></main>
-<script src="assets/fflate.js"></script><script type="text/plain" id=processor>
+<script type="text/plain" id=capture>
+// Lossless capture worklet: raw float PCM with the context frame of each
+// block. Blocks come from a preallocated pool and are transferred to the main
+// thread, which copies them and hands them back ({recycle}). No allocation in
+// process() beyond postMessage itself; the message object is reused.
+class Capture extends AudioWorkletProcessor {
+  constructor(o) {
+    super();
+    const p = (o && o.processorOptions) || {};
+    this.size = p.block || 4096;
+    this.ch = p.channels === 1 ? 1 : 2;
+    this.pool = [];
+    for (let i = 0; i < (p.pool || 48); i++) {
+      const b = [];
+      for (let c = 0; c < this.ch; c++) b.push(new Float32Array(this.size));
+      this.pool.push(b);
+    }
+    this.cur = null;
+    this.fill = 0;
+    this.on = false;
+    this.drops = 0;
+    this.frame0 = 0;
+    this.msg = { frame: 0, length: 0, data: null, drops: 0, last: false };
+    this.list = [];
+    this.port.onmessage = ({ data: d }) => {
+      if (!d) return;
+      if (d.recycle) this.pool.push(d.recycle);
+      if (d.start) this.on = true;
+      if (d.stop && this.on) {
+        this.on = false;
+        this.flush(true);
+      }
+    };
+  }
+  flush(last) {
+    const m = this.msg;
+    m.frame = this.frame0;
+    m.length = this.fill;
+    m.data = this.cur;
+    m.drops = this.drops;
+    m.last = last;
+    this.list.length = 0;
+    if (this.cur) for (let c = 0; c < this.ch; c++) this.list.push(this.cur[c].buffer);
+    this.port.postMessage(m, this.list);
+    this.cur = null;
+    this.fill = 0;
+  }
+  process(inputs) {
+    if (!this.on) return true;
+    const inp = inputs[0] || [],
+      n = 128,
+      frame = currentFrame;
+    if (!this.cur) {
+      this.cur = this.pool.pop() || null;
+      this.frame0 = frame;
+      if (!this.cur) {
+        this.drops += n;
+        return true;
+      }
+    }
+    for (let c = 0; c < this.ch; c++) {
+      const src = inp[c] || inp[0],
+        dst = this.cur[c];
+      if (src) dst.set(src, this.fill);
+      else dst.fill(0, this.fill, this.fill + n);
+    }
+    this.fill += n;
+    if (this.fill >= this.size) this.flush(false);
+    return true;
+  }
+}
+registerProcessor("eli-capture", Capture);
+</script>
+<script id=soundlib>
+// ELI sound helpers: pure functions, no DOM, no Web Audio objects.
+// Mirrored verbatim into ELI.html (<script id=soundlib>); tests/sound_math.cjs
+// checks the mirror. Works as a browser global (ELISound) and as a CommonJS
+// module for node tests.
+(function (root) {
+  "use strict";
+  // ---- deterministic PRNG and TPDF dither -------------------------------
+  // mulberry32: small, fast, seedable; good enough for dither statistics.
+  function rng(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // Triangular PDF in LSB units, peak +/-1 LSB (sum of two uniform(-.5,.5)).
+  function tpdf(r) {
+    return r() - r();
+  }
+
+  // ---- unified timebase: ticks <-> samples <-> seconds <-> video frames ---
+  // samples = ticks * sampleRate * 60 / (bpm * ppqn). Exact rational math via
+  // BigInt; callers pick the rounding explicitly, so no remainder is dropped
+  // silently. bpm may be a decimal with up to 6 places (scaled to integer).
+  const SCALE = 1000000n;
+  function big(x, what) {
+    if (typeof x === "bigint") return x;
+    if (!Number.isFinite(x)) throw RangeError("bad " + what);
+    return BigInt(Math.round(x * 1e6));
+  }
+  function divRound(n, d, mode) {
+    if (d < 0n) (n = -n), (d = -d);
+    let q = n / d,
+      r = n % d;
+    if (r < 0n) (q -= 1n), (r += d); // floor
+    if (mode === "floor") return q;
+    if (mode === "ceil") return r ? q + 1n : q;
+    // nearest, ties up (towards +inf), matching Math.round
+    return 2n * r >= d ? q + 1n : q;
+  }
+  // Returns {num, den} exact samples (BigInt) for ticks.
+  function ticksToSamplesExact(ticks, sampleRate, bpm, ppqn) {
+    if (!Number.isInteger(ticks) || !Number.isInteger(sampleRate) || !Number.isInteger(ppqn))
+      throw RangeError("ticks, sampleRate and ppqn must be integers");
+    return { num: BigInt(ticks) * BigInt(sampleRate) * 60n * SCALE, den: big(bpm, "bpm") * BigInt(ppqn) };
+  }
+  function ticksToSamples(ticks, sampleRate, bpm, ppqn, mode = "ceil") {
+    const { num, den } = ticksToSamplesExact(ticks, sampleRate, bpm, ppqn);
+    return Number(divRound(num, den, mode));
+  }
+  function samplesToTicks(samples, sampleRate, bpm, ppqn, mode = "floor") {
+    if (!Number.isInteger(samples)) throw RangeError("samples must be an integer");
+    return Number(
+      divRound(BigInt(samples) * big(bpm, "bpm") * BigInt(ppqn), BigInt(sampleRate) * 60n * SCALE, mode),
+    );
+  }
+  function samplesToSeconds(samples, sampleRate) {
+    return samples / sampleRate;
+  }
+  function secondsToSamples(seconds, sampleRate, mode = "round") {
+    const x = seconds * sampleRate;
+    return mode === "floor" ? Math.floor(x + 1e-9) : mode === "ceil" ? Math.ceil(x - 1e-9) : Math.round(x);
+  }
+  // Rational frame rates: 29.97 -> 30000/1001, 23.976 -> 24000/1001 etc.
+  function fpsRational(fps) {
+    if (Array.isArray(fps)) return fps;
+    // NTSC aliases: exact n*1000/1001 or its 3-decimal spelling (29.97, 23.976,
+    // 47.952, 59.94, 119.88); same rule as core/timebase.py.
+    for (const n of [24, 30, 48, 60, 120]) {
+      const x = (n * 1000) / 1001;
+      if (fps === x || fps === Number(x.toFixed(3)))
+        return [n * 1000, 1001];
+    }
+    let num = Math.round(fps * 1000),
+      den = 1000,
+      a = num,
+      b = den;
+    while (b) [a, b] = [b, a % b];
+    return [num / a, den / a];
+  }
+  function framesToSamples(frame, sampleRate, fps, mode = "ceil") {
+    const [n, d] = fpsRational(fps);
+    return Number(divRound(BigInt(frame) * BigInt(sampleRate) * BigInt(d), BigInt(n), mode));
+  }
+  function samplesToFrames(samples, sampleRate, fps, mode = "floor") {
+    const [n, d] = fpsRational(fps);
+    return Number(divRound(BigInt(samples) * BigInt(n), BigInt(sampleRate) * BigInt(d), mode));
+  }
+  function ticksToFrames(ticks, bpm, ppqn, fps, mode = "floor") {
+    const [n, d] = fpsRational(fps);
+    return Number(divRound(BigInt(ticks) * 60n * SCALE * BigInt(n), big(bpm, "bpm") * BigInt(ppqn) * BigInt(d), mode));
+  }
+
+  // ---- zero-crossing snapping -------------------------------------------
+  // channels: array of Float32Array (1 or 2). Returns the sample index in
+  // [lo, hi] (inclusive) nearest a zero crossing within [idx-back, idx+fwd],
+  // minimising combined channel magnitude, preferring rising crossings.
+  // Returns idx unchanged (snapped:false) when the window has no crossing;
+  // the engine's micro-fade covers that case.
+  function snapZero(channels, idx, o = {}) {
+    const a = channels[0],
+      b = channels[1] || a,
+      n = a.length,
+      back = o.back ?? 0,
+      fwd = o.fwd ?? 0,
+      lo = Math.max(1, o.lo ?? 1, idx - back),
+      hi = Math.min(n - 1, o.hi ?? n - 1, idx + fwd);
+    let best = -1,
+      score = Infinity;
+    const mag = (j) => Math.abs(a[j]) + (b === a ? Math.abs(a[j]) : Math.abs(b[j]));
+    // A candidate is any sample where either channel (or their sum) changes
+    // sign; score is the combined magnitude at the closer side of the crossing.
+    const cross = (c, j) => (c[j - 1] <= 0 && c[j] > 0 ? 1 : c[j - 1] >= 0 && c[j] < 0 ? -1 : c[j] === 0 ? 1 : 0);
+    for (let j = lo; j <= hi; j++) {
+      const mid = (a[j - 1] + b[j - 1] <= 0 && a[j] + b[j] > 0) ? 1 : (a[j - 1] + b[j - 1] >= 0 && a[j] + b[j] < 0) ? -1 : 0,
+        dir = mid || cross(a, j) || cross(b, j);
+      if (!dir) continue;
+      let k = j;
+      if (j - 1 >= lo && mag(j - 1) < mag(j)) k = j - 1;
+      const s = mag(k) * (dir > 0 ? 1 : 1.25) + (Math.abs(k - idx) / (back + fwd + 1)) * 1e-6;
+      if (s < score) (score = s), (best = k);
+    }
+    if (best < 0) return { index: idx, snapped: false, magnitude: idx < n ? mag(idx) : 0 };
+    return { index: best, snapped: true, magnitude: mag(best) };
+  }
+  // Fraction for a sample index that the engine maps back exactly:
+  // Math.floor(f * len) === idx.
+  function fractionOf(idx, len) {
+    if (idx <= 0) return 0;
+    if (idx >= len) return 1;
+    let f = idx / len;
+    if (Math.floor(f * len) < idx) f = (idx + 1e-7) / len;
+    if (Math.floor(f * len) > idx) f = (idx - 1e-7) / len;
+    return f;
+  }
+  // Snap a cut at fraction x. neighbours: other cut fractions (never cross).
+  // For slice starts we search further backwards than forwards so transient
+  // onsets stay intact.
+  function snapCut(channels, sampleRate, x, neighbours = [], o = {}) {
+    const n = channels[0].length,
+      idx = Math.round(x * n),
+      back = Math.round(((o.backMs ?? 3) * sampleRate) / 1000),
+      fwd = Math.round(((o.fwdMs ?? 0.5) * sampleRate) / 1000),
+      guard = Math.max(1, Math.round(sampleRate / 1000));
+    let lo = 1,
+      hi = n - 1;
+    for (const y of neighbours) {
+      const k = Math.round(y * n);
+      if (k < idx) lo = Math.max(lo, k + guard);
+      else if (k > idx) hi = Math.min(hi, k - guard);
+    }
+    const at = o.refine ? Math.min(hi, Math.max(lo, refineOnset(channels, sampleRate, idx))) : idx,
+      r = snapZero(channels, at, { back, fwd, lo, hi });
+    return { ...r, fraction: r.snapped || at !== idx ? fractionOf(r.index, n) : x, original: idx, onset: at };
+  }
+
+  // Refine a 10 ms detector frame to the transient start: first 1 ms window
+  // (hop 0.5 ms) in [i - 10 ms, i + 10 ms] whose differentiated level passes
+  // 25% of the way from the quietest earlier window to the peak.
+  function refineOnset(channels, sampleRate, idx) {
+    const a = channels[0],
+      b = channels[1] || a,
+      w = Math.max(8, Math.round(sampleRate / 1000)),
+      hop = w >> 1,
+      frame = Math.round(sampleRate * 0.01),
+      from = Math.max(0, idx - frame),
+      to = Math.min(a.length - w, idx + frame),
+      e = [];
+    for (let k = from; k <= to; k += hop) {
+      let s = 0;
+      // first difference: emphasises the attack over sustained low end
+      for (let i = Math.max(1, k); i < k + w; i++) {
+        const da = a[i] - a[i - 1],
+          db = b[i] - b[i - 1];
+        s += da * da + db * db;
+      }
+      e.push(Math.sqrt(s / w));
+    }
+    if (e.length < 3) return idx;
+    let peak = 0,
+      at = 0;
+    for (let k = 0; k < e.length; k++) if (e[k] > peak) (peak = e[k]), (at = k);
+    const base = Math.min(...e.slice(0, Math.max(1, at))),
+      gate = base + 0.25 * (peak - base);
+    for (let k = 0; k <= at; k++) if (e[k] > gate) return from + Math.max(0, k - 1) * hop + hop;
+    return idx;
+  }
+  // ---- onset detection (same algorithm as ELI's original autoCut) ---------
+  // Returns candidate fractions strongest first: [[strength, fraction], ...].
+  function onsets(channel, sampleRate, sensitivity, gapMs) {
+    const a = channel,
+      n = Math.round(sampleRate * 0.01),
+      peaks = [];
+    let prev = 0;
+    for (let i = 0; i < a.length; i += n) {
+      let energy = 0;
+      for (let j = i; j < i + n && j < a.length; j++) energy += a[j] * a[j];
+      const v = Math.sqrt(energy / n);
+      if (
+        v > sensitivity / 500 &&
+        v > prev * 1.7 &&
+        i >= (gapMs * sampleRate) / 1000 &&
+        a.length - i >= (gapMs * sampleRate) / 1000
+      )
+        peaks.push([v - prev, i / a.length]);
+      prev = 0.65 * prev + 0.35 * v;
+    }
+    return peaks.sort((x, y) => y[0] - x[0]);
+  }
+  // Same acceptance rules as ELI's mark(): (0.001, 0.999), <=15 cuts,
+  // > 0.001 apart, and gap ms apart for detected onsets.
+  function accept(cuts, x) {
+    return x > 0.001 && x < 0.999 && cuts.length < 15 && cuts.every((y) => Math.abs(y - x) > 0.001);
+  }
+  function channelsOf(buf) {
+    if (Array.isArray(buf)) return buf;
+    const out = [];
+    for (let j = 0; j < Math.min(2, buf.numberOfChannels); j++) out.push(buf.getChannelData(j));
+    return out;
+  }
+  // Full auto-chop: returns {cuts, indices, snapped}. opts.snap defaults true.
+  function chopBuffer(buf, sampleRate, o = {}) {
+    const ch = channelsOf(buf),
+      sr = sampleRate || buf.sampleRate,
+      dur = ch[0].length / sr,
+      gap = o.gap ?? 80,
+      cuts = [];
+    let snapped = 0;
+    for (const [, x0] of onsets(ch[0], sr, o.sensitivity ?? 15, gap)) {
+      if (!cuts.every((y) => Math.abs(y - x0) * dur >= gap / 1000)) continue;
+      let x = x0;
+      if (o.snap !== false) {
+        const r = snapCut(ch, sr, x0, cuts, { refine: true, ...o });
+        x = r.fraction;
+        snapped += r.snapped;
+      }
+      if (accept(cuts, x)) {
+        cuts.push(x);
+        cuts.sort((p, q) => p - q);
+      }
+    }
+    return { cuts, indices: cuts.map((x) => Math.floor(x * ch[0].length)), snapped };
+  }
+
+  // ---- fades for destructive edits ------------------------------------
+  // In-place raised-cosine fade in at [start, start+len) / out ending at end.
+  function fadeIn(data, start, len) {
+    for (let i = 0; i < len && start + i < data.length; i++)
+      data[start + i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / len);
+  }
+  function fadeOut(data, end, len) {
+    for (let i = 0; i < len && end - 1 - i >= 0; i++)
+      data[end - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / len);
+  }
+
+  // ---- levels -----------------------------------------------------------
+  function peakOf(channels) {
+    let p = 0;
+    for (const c of channels) for (let i = 0; i < c.length; i++) {
+      const v = c[i] < 0 ? -c[i] : c[i];
+      if (v > p) p = v;
+    }
+    return p;
+  }
+  function dbfs(x) {
+    return x > 0 ? 20 * Math.log10(x) : -Infinity;
+  }
+  // Meter ballistics: instantaneous peak, 20 dB/s fall, clip hold until reset.
+  function meterStep(m, peak, dt) {
+    m = m || { level: 0, hold: 0, clip: false, holdAge: 0 };
+    const fall = Math.pow(10, (-20 * dt) / 20);
+    m.level = Math.max(peak, m.level * fall);
+    if (peak >= m.hold || (m.holdAge += dt) > 1.5) (m.hold = peak), (m.holdAge = 0);
+    if (peak >= 1) m.clip = true;
+    return m;
+  }
+
+  // ---- latency calibration ----------------------------------------------
+  // Cross-correlate recorded signal with a reference click train; returns the
+  // lag (fractional samples, parabolic interpolation) maximising correlation,
+  // searching lags in [minLag, maxLag].
+  function xcorrLag(ref, rec, minLag, maxLag) {
+    let best = minLag,
+      bestV = -Infinity;
+    const vals = new Float64Array(maxLag - minLag + 1);
+    const nz = [];
+    for (let i = 0; i < ref.length; i++) if (ref[i] !== 0) nz.push(i);
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let s = 0;
+      for (const i of nz) {
+        const j = i + lag;
+        if (j >= 0 && j < rec.length) s += ref[i] * rec[j];
+      }
+      vals[lag - minLag] = s;
+      if (s > bestV) (bestV = s), (best = lag);
+    }
+    const k = best - minLag;
+    let frac = 0;
+    if (k > 0 && k < vals.length - 1) {
+      const y0 = vals[k - 1],
+        y1 = vals[k],
+        y2 = vals[k + 1],
+        d = y0 - 2 * y1 + y2;
+      if (d < 0) frac = (0.5 * (y0 - y2)) / d;
+    }
+    let energy = 0;
+    for (const i of nz) energy += ref[i] * ref[i];
+    return { lag: best + frac, score: bestV / (energy || 1) };
+  }
+  // Click train used by calibration: n clicks, spacing samples apart.
+  function clickTrain(sampleRate, count, spacing) {
+    const len = Math.round(sampleRate * 0.002),
+      out = new Float32Array(spacing * count + len),
+      r = rng(7);
+    for (let c = 0; c < count; c++)
+      for (let i = 0; i < len; i++)
+        out[c * spacing + i] = 0.5 * (r() * 2 - 1) * (1 - i / len); // decaying noise burst
+    return out;
+  }
+
+  const api = {
+    rng, tpdf,
+    ticksToSamplesExact, ticksToSamples, samplesToTicks, samplesToSeconds, secondsToSamples,
+    fpsRational, framesToSamples, samplesToFrames, ticksToFrames,
+    snapZero, fractionOf, snapCut, refineOnset, onsets, accept, chopBuffer,
+    fadeIn, fadeOut, peakOf, dbfs, meterStep, xcorrLag, clickTrain,
+  };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.ELISound = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+</script>
+<script type="text/plain" id=processor>
 // 480 PPQN. Swing positions are rounded to a 96 PPQN lattice.
+// Standalone mirror of schema/eli.schema.json (tests/contracts.cjs).
+// prettier-ignore
+const LIMITS = {
+  "ppqn": 480,
+  "swingPPQN": 96,
+  "minSwing": 50,
+  "maxSwing": 75,
+  "minBpm": 40,
+  "maxBpm": 240,
+  "pads": 16,
+  "trackCounts": [
+    16,
+    64
+  ],
+  "voices": 64,
+  "chokeGroups": 8,
+  "minVelocity": 1,
+  "maxVelocity": 127,
+  "stepsPerBar": 16,
+  "minBars": 1,
+  "maxBars": 8,
+  "patterns": 8,
+  "maxChain": 32,
+  "maxOffset": 90,
+  "maxCuts": 15,
+  "sliceMin": 0,
+  "sliceMax": 1,
+  "fps": 30,
+  "maxClips": 64,
+  "maxSource": 86400,
+  "minSource": 0.01,
+  "minDuration": 0.033,
+  "maxDuration": 7200,
+  "sourceTolerance": 0.04
+};
+const SLOTS = LIMITS.pads * LIMITS.trackCounts[1];
+const BAR = 4 * LIMITS.ppqn;
+const inRange = (n, lo, hi) => Number.isFinite(n) && n >= lo && n <= hi;
+const indexOfSlot = (i) => Number.isInteger(i) && i >= 0 && i < SLOTS;
+const validHit = (i, v) =>
+  indexOfSlot(i) && Number.isInteger(v) && inRange(v, LIMITS.minVelocity, LIMITS.maxVelocity);
+const bufferId = (id) => Number.isSafeInteger(id) && id >= 0;
+
+// Pad overdub transport. Audio capture and video scrubbing have separate
+// devices; the worklet never implicitly starts either. Invalid edges are no-ops.
+const transitions = {
+  STOPPED: { arm: "ARMED", start: "PLAYING", scrub: "SCRUBBING" },
+  ARMED: { disarm: "STOPPED", start: "RECORDING" },
+  PLAYING: { arm: "RECORDING", stop: "STOPPED" },
+  RECORDING: { disarm: "PLAYING", stop: "ARMED" },
+  SCRUBBING: { stop: "STOPPED" },
+};
+function transport(state, command) {
+  return transitions[state][command] ?? state;
+}
+
+// Shape every voice once, outside the callback. A stolen slot keeps no
+// reference to its previous playback state after its tail has been mixed.
+function voice() {
+  return {
+    live: false,
+    group: 0,
+    b: null,
+    x: 0,
+    dx: 0,
+    left: 0,
+    size: 0,
+    begin: 0,
+    period: 0,
+    l: 0,
+    r: 0,
+    low: 0,
+    g: 0,
+    pan: 0,
+    at: 0,
+    rel: 0,
+    outL: 0,
+    outR: 0,
+  };
+}
+const ramp = (t) => (t >= 1 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * t));
+
+function sample(v, guard) {
+  const x = v.x | 0,
+    elapsed = v.size - v.left;
+  // Four-pass loops need guards at the internal wrap points as well.
+  const pos = v.size === v.period ? elapsed : elapsed % v.period;
+  // Preserve the original linear slope of deliberately long user fades.
+  const attack = elapsed / v.at,
+    release = v.left / v.rel;
+  const gain =
+    v.g *
+    Math.min(
+      v.at > guard * 2.5 ? attack : ramp(attack),
+      v.rel > guard * 2.5 ? release : ramp(release),
+      ramp(Math.min(pos / guard, (v.period - pos) / guard)),
+    );
+  v.l += v.low * ((v.b[0][x] || 0) - v.l);
+  v.r += v.low * (((v.b[1] || v.b[0])[x] || 0) - v.r);
+  v.outL = gain * v.l * Math.min(1, 1 - v.pan);
+  v.outR = gain * v.r * Math.min(1, 1 + v.pan);
+  v.x += v.dx;
+  if (--v.left <= 0) v.live = false;
+  else if (pos + 1 === v.period) v.x = v.begin;
+}
+
+// A lane is sorted before posting. Its swing is constant, so no sorting or
+// per-event allocation on the render thread. Seek only on configuration changes.
+function seek(events, phase, shift, span) {
+  let lo = 0,
+    hi = events.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (due(events[mid], shift, span) < phase) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function due(e, shift, span) {
+  if (!Number.isFinite(e?.t)) return -1;
+  return shift ? Math.min(e.t + shift, (Math.floor(e.t / span) + 1) * span - 1) : e.t;
+}
 class Pulse extends AudioWorkletProcessor {
   constructor() {
     super();
     this.mem = [];
-    this.voices = Array.from({ length: 64 }, () => ({ live: false }));
-    this.on = false;
-    this.frames=0;this.peak=0;this.phase = 0;
+    this.voices = Array.from({ length: LIMITS.voices }, voice);
+    this.tail = new Array(SLOTS).fill(null);
+    this.guard = Math.ceil(sampleRate * 0.002);
+    this.fadeL = new Float32Array(this.guard);
+    this.fadeR = new Float32Array(this.guard);
+    this.fadeIndex = 0;
+    // MessagePort is also available for standalone file:// use. Do not rely
+    // on shared memory or block on the producer. Drop new hits on overflow.
+    this.queue = Array.from({ length: 128 }, () => ({ frame: 0, i: 0, v: 0 }));
+    this.pending = this.units = this.frame = 0;
+    this.state = "STOPPED";
+    this.stopPending = false;
+    this.notifyStart = false;
+    this.startStamp = { started: 0 };
+    this.stats = { stats: true, count: 0, peak: 0, prePeak: 0, busPeak: 0 };
+    this.frames = 0;
+    this.phase = 0;
     this.index = 0;
     this.port.onmessage = ({ data: d }) => {
-      if (d.buf) this.mem[d.id] = d.buf;
+      if (!d || typeof d !== "object") return;
+      if (
+        bufferId(d.id) &&
+        Array.isArray(d.buf) &&
+        inRange(d.buf.length, 1, 2) &&
+        d.buf[0] instanceof Float32Array &&
+        d.buf[0].length &&
+        (d.buf.length === 1 ||
+          (d.buf[1] instanceof Float32Array && d.buf[1].length === d.buf[0].length))
+      )
+        this.mem[d.id] = d.buf;
       if (d.config) {
-        this.c = d.config;
-        this.phase %= this.c.total;
-        this.index = this.c.events.findIndex((e) => e.t >= this.phase);
-        if (this.index < 0) this.index = this.c.events.length;
+        const c = d.config;
+        if (
+          !Array.isArray(c.pads) ||
+          c.pads.length > SLOTS ||
+          !Array.isArray(c.events) ||
+          (c.offbeats != null && !Array.isArray(c.offbeats)) ||
+          !Number.isInteger(c.bpm) ||
+          !inRange(c.bpm, LIMITS.minBpm, LIMITS.maxBpm) ||
+          !Number.isInteger(c.total) ||
+          !inRange(c.total, 1, BAR * LIMITS.maxBars * LIMITS.maxChain) ||
+          !inRange(c.boost ?? 1, 0, 4) ||
+          !inRange(c.swing ?? 50, LIMITS.minSwing, LIMITS.maxSwing) ||
+          !Number.isInteger(c.bars ?? 1) ||
+          !inRange(c.bars ?? 1, 1, LIMITS.maxBars)
+        )
+          return;
+        this.c = c;
+        this.offbeats = c.offbeats ?? [];
+        this.changed = true;
       }
-      if (d.start) {
-        this.phase = 0;
-        this.index = 0;
-        this.on = true;
+      if (typeof d.arm === "boolean") this.state = transport(this.state, d.arm ? "arm" : "disarm");
+      if (d.scrub === true) this.state = transport(this.state, "scrub");
+      if (d.start === true && (this.state === "STOPPED" || this.state === "ARMED")) {
+        this.notifyStart = d.notifyStart === true;
+        this.changed = true;
+        this.units = this.phase = this.index = this.odd = 0;
+        this.state = transport(this.state, "start");
       }
-      if (d.stop) {
-        this.on = false;
-        for (let v of this.voices) v.live = false;
+      if (d.stop === true) {
+        this.notifyStart = false;
+        this.state = transport(this.state, "stop");
+        this.pending = 0;
+        this.stopPending = true;
       }
-      if (d.hit) this.trigger(...d.hit);
+      if (
+        Array.isArray(d.hit) &&
+        validHit(d.hit[0], d.hit[1]) &&
+        this.c &&
+        this.pending < this.queue.length
+      ) {
+        const frame = d.frame ?? 0;
+        const now = typeof currentFrame === "number" ? currentFrame : this.frame;
+        if (!Number.isSafeInteger(frame) || frame < 0 || frame > now + sampleRate) return;
+        // Descending sample time, FIFO for simultaneous pad hits.
+        let k = this.pending++;
+        const slot = this.queue[k];
+        while (k && this.queue[k - 1].frame <= frame) {
+          this.queue[k] = this.queue[k - 1];
+          k--;
+        }
+        slot.frame = frame;
+        slot.i = d.hit[0];
+        slot.v = d.hit[1];
+        this.queue[k] = slot;
+      }
     };
+  }
+  // Sum the next 2 ms into one bounded circular buffer. This releases the
+  // voice immediately without dropping a non-zero sample, even if every
+  // slot is occupied. A voice replaced before its first sample is silent.
+  release(v) {
+    if (!v.live) return;
+    if (v.left < v.size) {
+      let k = this.fadeIndex;
+      for (let n = 0; n < this.guard && v.live; n++) {
+        const scale = ramp(1 - n / this.guard);
+        sample(v, this.guard);
+        this.fadeL[k] += scale * v.outL;
+        this.fadeR[k] += scale * v.outR;
+        if (++k === this.guard) k = 0;
+      }
+    }
+    v.live = false;
   }
   trigger(i, vel) {
     let p = this.c.pads[i];
-    if (!p || p.mute) return;
-    const high=vel>100 && p.layer!=null;
-    let b=this.mem[high?p.layer:p.id];
+    if (
+      !p ||
+      p.mute ||
+      !inRange(p.start, LIMITS.sliceMin, LIMITS.sliceMax) ||
+      !inRange(p.end, LIMITS.sliceMin, LIMITS.sliceMax) ||
+      p.end <= p.start ||
+      !inRange(p.tune, -24, 24) ||
+      !inRange(p.gain, 0, 225) ||
+      !inRange(p.pan, -100, 100) ||
+      !inRange(p.attack, 0, 300) ||
+      !inRange(p.fade, 0, 2000) ||
+      !inRange(p.cut, 60, 20000) ||
+      !Number.isInteger(p.group) ||
+      (p.group !== 0 &&
+        Math.floor((p.group - 1) / LIMITS.chokeGroups) !== Math.floor(i / LIMITS.pads))
+    )
+      return;
+    const high = vel > 100 && p.layer != null;
+    const id = high ? p.layer : p.id;
+    if (!bufferId(id) || !inRange(high ? p.layerRate : p.rate, 1, 1000000)) return;
+    let b = this.mem[id];
     if (!b) return;
     let a = this.voices[0];
-    for(let n=0;n<this.voices.length;n++){let v=this.voices[n];
-      if (p.group && p.group === v.group && v.live)
-        v.left = Math.min(v.left, 64);
-      if (!v.live || v.left < a.left) a = v;
+    for (let n = 0; n < this.voices.length; n++) {
+      let v = this.voices[n];
+      if (p.group && p.group === v.group && v.live) this.release(v);
+      if (!v.live || (a.live && v.left < a.left)) a = v;
     }
+    this.release(a);
     let len = b[0].length,
-      rate = ((high?p.layerRate:p.rate) / sampleRate) * 2 ** (p.tune / 12);
+      rate = ((high ? p.layerRate : p.rate) / sampleRate) * 2 ** (p.tune / 12);
     a.live = true;
     a.group = p.group;
     a.b = b;
-    a.x = p.rev ? Math.floor(p.end * len) - 1 : Math.floor(p.start * len);
+    const first = Math.floor(p.start * len);
+    a.x = p.rev ? Math.max(first, Math.floor(p.end * len) - 1) : first;
     a.dx = p.rev ? -rate : rate;
     a.left = a.size = Math.max(1, Math.floor(((p.end - p.start) * len) / rate));
     a.begin = a.x;
@@ -123,48 +774,144 @@ class Pulse extends AudioWorkletProcessor {
     a.low = 1 - Math.exp((-6.283185 * p.cut) / sampleRate);
     a.g = (p.gain * vel) / 30000;
     a.pan = p.pan / 100;
-    a.at = Math.max(1, (p.attack * sampleRate) / 1000);
-    a.rel = Math.max(64, (p.fade * sampleRate) / 1000);
+    a.at = Math.max(this.guard, (p.attack * sampleRate) / 1000);
+    a.rel = Math.max(this.guard, (p.fade * sampleRate) / 1000);
+  }
+  next() {
+    const a = this.c.events,
+      b = this.offbeats;
+    const t = this.index < a.length ? due(a[this.index], 0, this.span) : Infinity;
+    const u = this.odd < b.length ? due(b[this.odd], this.shift, this.span) : Infinity;
+    this.takeOdd =
+      u < t ||
+      (u === t &&
+        u !== Infinity &&
+        Number.isInteger(b[this.odd]?.order) &&
+        Number.isInteger(a[this.index]?.order) &&
+        b[this.odd].order < a[this.index].order);
+    this.tick = this.takeOdd ? u : t;
+    this.deadline = this.tick * sampleRate;
+  }
+  // Positive offsets on the last odd step can land on the same clamped
+  // tick after swing. Preserve the compiler's original track/pad order for
+  // choke groups and voice stealing. At most one event per slot per step.
+  dispatchTail(c) {
+    let first = SLOTS,
+      last = -1;
+    const tick = this.tick;
+    do {
+      const e = this.offbeats[this.odd++];
+      if (e && e.t >= 0 && e.t < c.total && validHit(e.i, e.v)) {
+        this.tail[e.i] = e;
+        if (e.i < first) first = e.i;
+        if (e.i > last) last = e.i;
+      }
+      this.next();
+    } while (this.takeOdd && this.tick === tick);
+    for (let i = first; i <= last; i++) {
+      const e = this.tail[i];
+      if (!e) continue;
+      this.tail[i] = undefined;
+      this.trigger(e.i, e.v);
+      if (c.send) this.port.postMessage(e);
+    }
   }
   process(_, out) {
-    let [L, R] = out[0],
+    const L = out[0][0],
+      R = out[0][1],
       c = this.c;
     if (!c) return true;
+    const frame = typeof currentFrame === "number" ? currentFrame : this.frame;
+    this.frame = frame + L.length;
+    if (this.notifyStart) {
+      this.startStamp.started = frame;
+      this.port.postMessage(this.startStamp);
+      this.notifyStart = false;
+    }
+    const wrap = c.total * sampleRate;
+    const playing = this.state === "PLAYING" || this.state === "RECORDING";
+    const boost = c.boost ?? 1,
+      stats = this.stats;
+    if (this.stopPending) {
+      for (let n = 0; n < this.voices.length; n++) this.release(this.voices[n]);
+      this.stopPending = false;
+    }
+    if (this.changed) {
+      this.units %= wrap;
+      this.phase = this.units / sampleRate;
+      this.span = (c.bars ?? 1) * BAR;
+      this.shift =
+        (LIMITS.ppqn / LIMITS.swingPPQN) *
+        Math.round((LIMITS.swingPPQN / 2) * ((c.swing ?? 50) / 100 - 0.5));
+      this.index = seek(c.events, this.phase, 0, this.span);
+      this.odd = seek(this.offbeats, this.phase, this.shift, this.span);
+      this.changed = false;
+      this.next();
+    }
     for (let j = 0; j < L.length; j++) {
-      if (this.on) {
-        while (
-          this.index < c.events.length &&
-          c.events[this.index].t <= this.phase + 1e-7
-        ) {
-          let e = c.events[this.index++];
-          if (e.i < 0) this.port.postMessage(e);
-          else {this.trigger(e.i,e.v);if(c.send)this.port.postMessage(e)}
+      while (this.pending && this.queue[this.pending - 1].frame <= frame + j) {
+        const hit = this.queue[--this.pending];
+        this.trigger(hit.i, hit.v);
+      }
+      if (playing) {
+        while (this.deadline <= this.units + sampleRate * 1e-7) {
+          if (this.takeOdd && this.tick >= 0 && this.tick % this.span === this.span - 1) {
+            this.dispatchTail(c);
+            continue;
+          }
+          const e = this.takeOdd ? this.offbeats[this.odd++] : c.events[this.index++];
+          this.next();
+          if (!e || !inRange(e.t, 0, c.total) || e.t >= c.total) continue;
+          if (
+            e.i === -2 ||
+            (e.i === -1 &&
+              Number.isInteger(e.s ?? 0) &&
+              inRange(e.s ?? 0, 0, (this.span / BAR) * LIMITS.stepsPerBar - 1) &&
+              Number.isInteger(e.k ?? 0) &&
+              inRange(e.k ?? 0, 0, LIMITS.patterns - 1))
+          )
+            this.port.postMessage(e);
+          else if (validHit(e.i, e.v)) {
+            this.trigger(e.i, e.v);
+            if (c.send) this.port.postMessage(e);
+          }
         }
-        this.phase += (c.bpm * 8) / sampleRate;
-        if (this.phase >= c.total - 1e-7) {
-          this.phase = Math.max(0, this.phase - c.total);
-          this.index = 0;
+        // Integer tick numerator prevents accumulated fractional-sample drift.
+        this.units += c.bpm * (LIMITS.ppqn / 60);
+        if (this.units >= wrap) {
+          this.units -= wrap;
+          this.index = this.odd = 0;
+          this.next();
         }
       }
-      let l = 0,
-        r = 0;
-      for (let k = 0; k < 64; k++) {
+      let l = this.fadeL[this.fadeIndex],
+        r = this.fadeR[this.fadeIndex];
+      this.fadeL[this.fadeIndex] = this.fadeR[this.fadeIndex] = 0;
+      if (++this.fadeIndex === this.guard) this.fadeIndex = 0;
+      for (let k = 0; k < LIMITS.voices; k++) {
         let v = this.voices[k];
         if (!v.live) continue;
-        let x = v.x | 0,
-          g = v.g * Math.min(1, (v.size - v.left) / v.at, v.left / v.rel);
-        v.l += v.low * ((v.b[0][x] || 0) - v.l);
-        v.r += v.low * (((v.b[1] || v.b[0])[x] || 0) - v.r);
-        l += g * v.l * Math.min(1, 1 - v.pan);
-        r += g * v.r * Math.min(1, 1 + v.pan);
-        v.x += v.dx;
-        if (--v.left <= 0) v.live = false;
-        else if (v.left % v.period === 0) v.x = v.begin;
+        sample(v, this.guard);
+        l += v.outL;
+        r += v.outR;
       }
-      L[j]=Math.tanh(l*(c.boost??1));R[j]=Math.tanh(r*(c.boost??1))
-      if(c.stats)this.peak=Math.max(this.peak,Math.abs(L[j]),Math.abs(R[j]))
+      L[j] = Math.tanh(l * boost);
+      R[j] = Math.tanh(r * boost);
+      if (c.stats) {
+        const pre = Math.max(Math.abs(l), Math.abs(r));
+        stats.prePeak = Math.max(stats.prePeak, pre);
+        stats.busPeak = Math.max(stats.busPeak, pre * boost);
+        stats.peak = Math.max(stats.peak, Math.abs(L[j]), Math.abs(R[j]));
+      }
     }
-    if(c.stats&&(this.frames+=L.length)>sampleRate/8){let count=0;for(let k=0;k<64;k++)if(this.voices[k].live)count++;this.port.postMessage({stats:true,count,peak:this.peak});this.peak=this.frames=0}
+    this.phase = this.units / sampleRate;
+    if (c.stats && (this.frames += L.length) > sampleRate / 8) {
+      let count = 0;
+      for (let k = 0; k < LIMITS.voices; k++) if (this.voices[k].live) count++;
+      stats.count = count;
+      this.port.postMessage(stats);
+      stats.peak = stats.prePeak = stats.busPeak = this.frames = 0;
+    }
     return true;
   }
 }
@@ -194,6 +941,41 @@ const $ = (id) => document.getElementById(id),
   ],
   kits = ["Warehouse", "Dust", "Chrome", "Sub"],
   keys = "zxcvasdfqwer1234";
+// Lazy scripts from the assets folder. eliAsset maps a plain file name to the URL the cloud build published (window.__ELI_ASSETS__,
+// injected by cloudflare/build.mjs); opened locally it resolves to the plain path in the assets folder.
+function eliAsset(name) {
+  // Joined with join() on purpose: cloudflare/build.mjs rejects string concatenation after the assets folder prefix.
+  let path = ["assets", String(name).replace(/^assets\//, "")].join("/"), map = window.__ELI_ASSETS__;
+  return (map && (map[path] || map[path.slice(7)])) || path;
+}
+const scriptLoads = {};
+function loadScript(url) {
+  return (scriptLoads[url] ||= new Promise((resolve, reject) => {
+    let s = document.createElement("script");
+    s.src = url;
+    s.onload = () => resolve();
+    s.onerror = () => { delete scriptLoads[url]; s.remove(); reject(Error("Could not load " + url.split("/").pop() + " • check the connection")); };
+    document.head.append(s);
+  }));
+}
+const loadAsset = (name) => loadScript(eliAsset(name));
+// The one host object handed to lazily loaded modules: module.mount(container, eliHost). Safe to call at any time.
+const eliHost = Object.freeze({
+  cloud: () => !!document.querySelector("meta[name=eli-cloud]"),
+  entitled: () => { try { return allow64 } catch { return false } },
+  // true for Stripe customers and for beta sessions (active or ended) so their cloud projects stay readable
+  customer: () => { try { return !!studioPlan?.customer || studioPlan?.plan === "beta" } catch { return false } },
+  plan: () => { try { return studioPlan ? structuredClone(studioPlan) : null } catch { return null } },
+  openPlans: () => openPlans(),
+  say: (text) => say(String(text)),
+  snapshot: () => snapshot(),
+  openProject: (d) => openProject(d),
+  download: (data, name) => download(data, name),
+  markSaved: () => { dirty = false },
+  cloudStatus: (text, tone = "") => { if (document.querySelector("meta[name=eli-cloud]")) setBadge("cloud", text == null ? null : "Cloud • " + String(text).slice(0, 40), ["", "warn", "bad", "off"].includes(tone) ? tone : "") },
+  asset: eliAsset,
+  load: loadAsset,
+});
 let ctx,
   voices = new Set(),
   sounds = [],
@@ -373,17 +1155,43 @@ function panic() {
   voices.clear();
   preview = null;
 }
+// All transport and pad drawing happens in requestAnimationFrame. Audio/clock callbacks only record what to show.
+const uiDraw = { step: null, flashes: new Map(), frame: 0 };
+function requestDraw() {
+  if (!uiDraw.frame) uiDraw.frame = requestAnimationFrame(drawFrame);
+}
+function showStep(s, k) {
+  uiDraw.step = [s, k];
+  requestDraw();
+}
+function drawFrame(now) {
+  uiDraw.frame = 0;
+  if (uiDraw.step) {
+    let [s, k] = uiDraw.step;
+    uiDraw.step = null;
+    $("meter").textContent = (k == null ? "" : "P" + (k + 1) + " • ") + (1 + (s >> 4)) + " • " + ((s % 16) + 1);
+    document.querySelectorAll(".now").forEach((e) => e.classList.remove("now"));
+    if (page === 0 && bar === s >> 4) $("s" + (s % 16))?.classList.add("now");
+  }
+  for (let [i, until] of uiDraw.flashes) {
+    let on = until > now;
+    $("p" + i)?.classList.toggle("hit", on);
+    if (!on) uiDraw.flashes.delete(i);
+  }
+  if (uiDraw.flashes.size) requestDraw();
+  if (uiDraw.badges) drawBadges();
+}
 function flash(i) {
-  let el = $("p" + i);
-  el.classList.add("hit");
-  setTimeout(() => el.classList.remove("hit"), 95);
+  uiDraw.flashes.set(i, performance.now() + 95);
+  requestDraw();
 }
 function hit(i, v = velocity,fromMidi=false) {
   init();
-  selected = i;if(!fromMidi||!through)midiSend(bank,i,v);
+  selected = i;
   if (engine) {
-    engine.port.postMessage({ hit: [bank * 16 + i, v] });
+    engine.port.postMessage({ hit: [bank * 16 + i, v], frame: Math.round(ctx.currentTime * ctx.sampleRate) });
   } else fire(ctx, i, ctx.currentTime, v,mixPad(pads[i],bank));
+  if(!fromMidi||!through)midiSend(bank,i,v);
   flash(i);
   if (armed && running) {
     let t = ctx.currentTime,
@@ -411,6 +1219,7 @@ function hit(i, v = velocity,fromMidi=false) {
 }
 function arm(a) {
   armed = a;
+  engine?.port.postMessage({arm: armed});
   $("rec").className = a ? "red" : "";
 }
 function stepDuration(s) {
@@ -435,12 +1244,7 @@ function tick(t) {
   }));
   setTimeout(
     () => {
-      if (id !== runId) return;
-      $("meter").textContent = 1 + (s >> 4) + " • " + ((s % 16) + 1);
-      document
-        .querySelectorAll(".now")
-        .forEach((e) => e.classList.remove("now"));
-      if (page === 0 && bar === s >> 4) $("s" + (s % 16))?.classList.add("now");
+      if (id === runId) showStep(s);
     },
     Math.max(0, (t - ctx.currentTime) * 1000),
   );
@@ -474,7 +1278,7 @@ async function start(resume = false) {
   if (mode === 1) output?.send([250]);
   if (engine) {
     syncEngine();
-    engine.port.postMessage({ start: true });
+    engine.port.postMessage({ start: true, arm: armed, notifyStart: !!engine.reportStart });
     return;
   }
   schedule();
@@ -509,18 +1313,23 @@ for (let j of range(16)) {
     "　" +
     keys[i].toUpperCase() +
     "</small><span></span>";
+  // Touch, pen and mouse use pointerdown (one per finger, so multi-touch works and there is no click delay).
+  // Keyboard activation of a focused pad arrives as a click with detail 0. Keys and MIDI also call hit().
   e.onpointerdown = (ev) => {
+    if (ev.button > 0) return;
     ev.preventDefault();
     hit(i);
   };
   e.onclick = (ev) => {
     if (!ev.detail) hit(i);
   };
+  e.oncontextmenu = (ev) => ev.preventDefault();
   $("pads").append(e);
 }
 drawPads();
 onkeydown = (e) => {
   if (
+    document.querySelector("#sleeve:not([hidden]),dialog[open]") ||
     e.repeat ||
     e.ctrlKey ||
     e.metaKey ||
@@ -567,7 +1376,8 @@ const btn = (name, cmd, cls = "") =>
 function render() {
   if(!local){$("blue").querySelector("a").parentElement.hidden=true;$("blue").querySelector("a").parentElement.style.display="none";for(let e of $("blue").querySelectorAll("button"))if(["Link headend","Unlink"].includes(e.textContent))e.hidden=true}
   $("blue").classList.toggle("active",page===10)
-  $("panel").hidden=page===10
+  $("panel").hidden=page===10||page===13
+  $("plugrack").hidden=page!==13;if(page===13)plugins()
   $("tempo").textContent=bpm+" BPM"
   document.querySelectorAll("#banks button").forEach((e,i)=>e.classList.toggle("on",i===bank))
 
@@ -586,7 +1396,7 @@ function render() {
     "Vocals",
     "Video",
     "Blueback",
-    "Tracks","Hardware",
+    "Tracks","Hardware","Plugins",
   ]
     .map((s, i) => btn(s, "switchTo(" + i + ")", page === i ? "on" : ""))
     .join("");
@@ -599,7 +1409,7 @@ function render() {
           "pattern=x;render()",
         ),
         sel(
-          range(8).map((i) => i + 1 + " bars"),
+          range(8).map((i) => i ? (i + 1) + " bars" : "1 bar"),
           bars - 1,
           "stop();bars=x+1;bar=0;render()",
         ),
@@ -649,7 +1459,7 @@ function render() {
         btn("Listen", "hit(selected)"),
         btn("WAV", "bounce()"),
       ) +
-      "<canvas id=wave></canvas>" +
+      "<canvas id=wave></canvas><canvas id=meters style=\"width:100%;max-width:360px;height:64px\"></canvas>" +
       grid(
         ...[
           ["Start %", "start", 0, 99.99],
@@ -684,6 +1494,7 @@ function render() {
         btn("▶ Source", "listen()"),
         btn("Lazy chop", "lazy()", "on"),
         btn("Undo cut", "cuts.pop();wave()"),
+        btn(soundPrefs.snap ? "Zero snap on" : "Zero snap off", "setSound('snap',!soundPrefs.snap)", soundPrefs.snap ? "on" : ""),
       ) +
       "<canvas id=wave></canvas>" +
       row(
@@ -767,6 +1578,7 @@ function render() {
       row(
         btn("Portable copy", "disk('portable')"),
         btn("Open file", "file('project')"),
+        ...(document.querySelector('meta[name=eli-cloud]') ? [btn("Cloud","window.eliLibrary ? window.eliLibrary() : openCloud()")] : []),
       ) +
       (local
         ? row(
@@ -858,6 +1670,7 @@ function switchTo(i) {
   }
   page = i;
   render();
+  if (i === 7) pollSync();
 }
 function toggleStep(i) {
   let r = patterns[pattern][selected],
@@ -898,6 +1711,13 @@ function replaceKit(i) {
 }
 function edit(k, x) {
   let p = pads[selected];
+  if ((k === "start" || k === "end") && soundPrefs.snap && pool[p.id]) {
+    let prev = source;
+    source = p.id;
+    let y = snapX(x / 100, k === "start" ? "start" : "end", k === "start" ? [p.end] : [p.start]);
+    source = prev;
+    x = y * 100;
+  }
   p[k] =
     k === "start"
       ? Math.min(p.end - 0.0001, x / 100)
@@ -906,23 +1726,33 @@ function edit(k, x) {
         : x;
   wave();
 }
+// Bound first-paint work even for long samples; cache the same preview
+// resolution as the original editor. Buffers are replaced, not mutated.
+const waveformPeaks = new WeakMap();
+function peaksFor(buf) {
+  if (waveformPeaks.has(buf)) return waveformPeaks.get(buf);
+  const a = buf.getChannelData(0), peaks = new Float32Array(800);
+  const stride = Math.max(1, Math.floor(a.length / 80000));
+  for (let i = 0; i < peaks.length; i++) {
+    let peak = 0;
+    for (let j = Math.floor(i * a.length / 800); j < (i+1) * a.length / 800; j += stride)
+      peak = Math.max(peak, Math.abs(a[j] || 0));
+    peaks[i] = peak;
+  }
+  waveformPeaks.set(buf,peaks);
+  return peaks;
+}
 function wave() {
   let el = $("wave"),
     buf = pool[source];
   if (!el || !buf) return;
   let c = el.getContext("2d"),
-    a = buf.getChannelData(0),
+    peaks = peaksFor(buf),
     p = pads[selected];
   el.width = 800;
   el.height = 120;
   for (let i = 0; i < 800; i++) {
-    let peak = 0;
-    for (
-      let j = Math.floor((i * a.length) / 800);
-      j < ((i + 1) * a.length) / 800;
-      j += Math.max(1, Math.floor(a.length / 80000))
-    )
-      peak = Math.max(peak, Math.abs(a[j] || 0));
+    let peak = peaks[i];
     c.fillStyle =
       page === 1 && (i / 800 < p.start || i / 800 > p.end)
         ? "#495461"
@@ -942,7 +1772,18 @@ function wave() {
     }
   }
 }
-function mark(x) {
+// New cuts snap to a nearby zero crossing (stereo-aware, rising preferred).
+// Auto cuts first refine the 10 ms detector frame to the transient start,
+// then auto/equal cuts search 3 ms back / 0.5 ms forward so onsets stay
+// intact; manual taps search +/-2 ms. Stored slice points are never re-snapped.
+function snapX(x, how, neighbours = cuts) {
+  let b = pool[source];
+  if (!soundPrefs.snap || !b) return x;
+  let ch = range(Math.min(2, b.numberOfChannels)).map((j) => b.getChannelData(j));
+  return ELISound.snapCut(ch, b.sampleRate, x, neighbours, how === "manual" ? { backMs: 2, fwdMs: 2 } : how === "end" ? { backMs: 1, fwdMs: 1 } : { backMs: 3, fwdMs: 0.5, refine: how === "auto" }).fraction;
+}
+function mark(x, how = "manual") {
+  x = snapX(x, how);
   if (
     x > 0.001 &&
     x < 0.999 &&
@@ -981,35 +1822,20 @@ function lazy() {
   else mark((ctx.currentTime - cursor) / pool[source].duration);
 }
 function equal(n) {
-  cuts = range(n - 1).map((i) => (i + 1) / n);
+  cuts = [];
+  for (let i = 1; i < n; i++) mark(i / n, "start");
+  if (cuts.length !== n - 1) cuts = range(n - 1).map((i) => (i + 1) / n);
   wave();
 }
 function autoCut() {
-  let b = pool[source],
-    a = b.getChannelData(0),
-    n = Math.round(b.sampleRate * 0.01),
-    prev = 0,
-    peaks = [];
+  let b = pool[source];
   cuts = [];
-  for (let i = 0; i < a.length; i += n) {
-    let energy = 0;
-    for (let j = i; j < i + n && j < a.length; j++) energy += a[j] * a[j];
-    let v = Math.sqrt(energy / n);
-    if (
-      v > sensitivity / 500 &&
-      v > prev * 1.7 &&
-      i >= (gap * b.sampleRate) / 1000 &&
-      a.length - i >= (gap * b.sampleRate) / 1000
-    )
-      peaks.push([v - prev, i / a.length]);
-    prev = 0.65 * prev + 0.35 * v;
-  }
-  for (let [, x] of peaks.sort((a, b) => b[0] - a[0]))
-    if (cuts.every((y) => Math.abs(y - x) * b.duration >= gap / 1000)) mark(x);
+  for (let [, x] of ELISound.onsets(b.getChannelData(0), b.sampleRate, sensitivity, gap))
+    if (cuts.every((y) => Math.abs(y - x) * b.duration >= gap / 1000)) mark(x, "auto");
   wave();
   say(
     cuts.length
-      ? "Transients detected"
+      ? "Transients detected" + (soundPrefs.snap ? " • snapped to zero crossings" : "")
       : "No clear attacks • try equal or lazy chop",
   );
 }
@@ -1062,34 +1888,311 @@ function normalizePad() {
   p.id = source = pool.push(r) - 1;
   wave();
 }
-function wav(b) {
+// Final quantisation for every WAV ELI writes. Self-contained (the cloud
+// portable worker serialises wav/encode/clamp with toString). o: {bits:16|24|32,
+// float, dither, seed}. Integer PCM scales by 2^(bits-1), rounds to nearest and
+// clamps; TPDF dither (+/-1 LSB peak, seeded, deterministic) is applied only at
+// 16/24-bit and only when the data is not already exactly representable, so a
+// loaded 16-bit sample re-saves byte-identically and dither is never stacked.
+// 32-bit writes WAVE_FORMAT_IEEE_FLOAT with a fact chunk and no dither.
+function wav(b, o = {}) {
   let n = Math.min(2, b.numberOfChannels),
-    a = new ArrayBuffer(44 + b.length * n * 2),
+    fl = o.float || o.bits === 32,
+    bits = fl ? 32 : o.bits === 24 ? 24 : 16,
+    bytes = bits / 8,
+    head = fl ? 58 : 44,
+    len = b.length,
+    a = new ArrayBuffer(head + len * n * bytes),
     v = new DataView(a),
     u = (i, x) => v.setUint32(i, x, true),
-    s = (i, x) => v.setUint16(i, x, true);
+    s = (i, x) => v.setUint16(i, x, true),
+    ch = [];
+  for (let j = 0; j < n; j++) ch.push(b.getChannelData(j));
   for (let [i, str] of [
     [0, "RIFF"],
     [8, "WAVEfmt "],
-    [36, "data"],
+    [head - 8, "data"],
+    ...(fl ? [[38, "fact"]] : []),
   ])
     for (let j = 0; j < str.length; j++) v.setUint8(i + j, str.charCodeAt(j));
   u(4, a.byteLength - 8);
-  u(16, 16);
-  s(20, 1);
+  u(16, fl ? 18 : 16);
+  s(20, fl ? 3 : 1);
   s(22, n);
   u(24, b.sampleRate);
-  u(28, b.sampleRate * n * 2);
-  s(32, n * 2);
-  s(34, 16);
-  u(40, a.byteLength - 44);
-  for (let j = 0; j < n; j++) {
-    let ch = b.getChannelData(j);
-    for (let i = 0; i < b.length; i++)
-      s(44 + 2 * (i * n + j), Math.round(clamp(ch[i], -1, 1) * 32767));
+  u(28, b.sampleRate * n * bytes);
+  s(32, n * bytes);
+  s(34, bits);
+  if (fl) {
+    s(36, 0);
+    u(42, 4);
+    u(46, len);
   }
+  u(head - 4, len * n * bytes);
+  let clips = 0;
+  if (fl) {
+    for (let j = 0; j < n; j++)
+      for (let i = 0, c = ch[j]; i < len; i++) {
+        if (c[i] > 1 || c[i] < -1) clips++;
+        v.setFloat32(head + 4 * (i * n + j), c[i], true);
+      }
+  } else {
+    // 16-bit: positive samples scale by 32767 and negative by 32768, the
+    // exact inverse of Chromium's decodeAudioData, so a loaded 16-bit sample
+    // re-saves bit-identically (positive levels match the old writer). Data
+    // that is exact under the symmetric /32768 convention (other decoders) is
+    // also written exactly. 24-bit is symmetric in both directions.
+    let full = bits === 16 ? 32768 : 8388608,
+      up = bits === 16 ? 32767 : full,
+      exA = true,
+      exB = true;
+    for (let j = 0; j < n && (exA || exB); j++)
+      for (let i = 0, c = ch[j]; i < len; i++) {
+        let y = c[i],
+          b2 = y * full,
+          a2 = y > 0 ? y * up : b2;
+        // decoders hand back float32, so allow 1/100 LSB of representation error
+        if (exA && (!(Math.abs(a2 - Math.round(a2)) < 0.01) || y > 1 || y < -1)) exA = false;
+        if (exB && (!(Math.abs(b2 - Math.round(b2)) < 0.01) || b2 > full - 1 || b2 < -full)) exB = false;
+        if (!exA && !exB) break;
+      }
+    let exact = exA || exB;
+    if (!exA && exB) up = full;
+    let dither = o.dither !== false && !exact,
+      seed = (o.seed ?? 0x454c49) >>> 0,
+      r = () => {
+        seed = (seed + 0x6d2b79f5) >>> 0;
+        let t = seed;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    for (let i = 0; i < len; i++)
+      for (let j = 0; j < n; j++) {
+        let y = ch[j][i],
+          x = y * (y > 0 ? up : full);
+        if (y > 1 || y < -1) clips++;
+        if (x !== x) x = 0;
+        if (dither) x += r() - r();
+        let q = Math.round(x);
+        if (q > full - 1) q = full - 1;
+        else if (q < -full) q = -full;
+        let at = head + bytes * (i * n + j);
+        if (bits === 16) v.setInt16(at, q, true);
+        else {
+          v.setUint8(at, q & 255);
+          v.setUint8(at + 1, (q >> 8) & 255);
+          v.setInt8(at + 2, q >> 16);
+        }
+      }
+    wav.dithered = dither;
+  }
+  wav.clipped = clips;
   return a;
 }
+// ---- Sound quality: export format, gain warnings, meters, lossless capture,
+// latency compensation. Preferences live in localStorage.eliSound.
+let soundPrefs = { bits: 16, dither: true, rate: "48000", snap: true, processing: false, over: "ask", latency: {} };
+try { Object.assign(soundPrefs, JSON.parse(localStorage.eliSound || "{}")); } catch {}
+function storeSound() { try { localStorage.eliSound = JSON.stringify(soundPrefs); } catch {} }
+function setSound(k, x) { soundPrefs[k] = x; storeSound(); render(); }
+// Offline render rate: 48000 by default (unchanged); "session" renders at the
+// live context rate so material decoded at that rate is not resampled.
+function exportRate() { return soundPrefs.rate === "session" && ctx ? ctx.sampleRate : 48000; }
+function exportOpts() { return soundPrefs.bits === 32 ? { float: true } : { bits: soundPrefs.bits, dither: soundPrefs.dither }; }
+// Every user-facing WAV export goes through here: measures the float peak and,
+// above 0 dBFS, asks before writing instead of clipping silently.
+function exportWav(b, name) {
+  let ch = range(Math.min(2, b.numberOfChannels)).map((j) => b.getChannelData(j)),
+    peak = ELISound.peakOf(ch),
+    choice = soundPrefs.over;
+  lastExport = { name, peak, db: ELISound.dbfs(peak), scaled: 1 };
+  if (peak > 1) {
+    let db = ELISound.dbfs(peak).toFixed(2);
+    if (choice === "ask")
+      choice = confirm("Mix peaks at +" + db + " dBFS and would clip in " + name + ".\nOK: lower it by " + (+db + 0.3).toFixed(2) + " dB to peak at -0.3 dBFS.\nCancel: export unchanged" + (soundPrefs.bits === 32 ? " (float keeps the overs)." : " (overs are clipped).")) ? "reduce" : "keep";
+    if (choice === "reduce") {
+      let g = 10 ** (-0.3 / 20) / peak,
+        r = new AudioBuffer({ numberOfChannels: ch.length, length: b.length, sampleRate: b.sampleRate });
+      ch.forEach((c, j) => { let o = r.getChannelData(j); for (let i = 0; i < c.length; i++) o[i] = c[i] * g; });
+      b = r;
+      lastExport.scaled = g;
+    }
+  }
+  let data = wav(b, exportOpts());
+  lastExport.clipped = wav.clipped;
+  lastExport.dithered = !!wav.dithered && soundPrefs.bits !== 32;
+  download(data, name);
+  say("WAV " + (soundPrefs.bits === 32 ? "32-bit float" : soundPrefs.bits + "-bit") + " • peak " + ELISound.dbfs(peak).toFixed(1) + " dBFS" + (lastExport.scaled !== 1 ? " • lowered" : wav.clipped ? " • " + wav.clipped + " samples clipped" : ""));
+  return data;
+}
+let lastExport = null;
+// Meters: numbers are stored by message handlers; drawing happens on rAF only.
+let meterState = { input: null, pre: null, bus: null, post: null, t: 0 };
+function meterFeed(key, peak) {
+  let now = performance.now() / 1000,
+    m = meterState[key];
+  meterState[key] = ELISound.meterStep(m, peak, m ? Math.min(0.5, now - (m.t || now)) : 0);
+  meterState[key].t = now;
+  if (!meterLoop) meterLoop = requestAnimationFrame(drawMeters);
+}
+let meterLoop = 0;
+function drawMeters() {
+  meterLoop = 0;
+  let el = $("meters");
+  if (!el) return;
+  let c = el.getContext("2d"),
+    rows = [["IN", "input"], ["PRE", "pre"], ["BUS", "bus"], ["OUT", "post"]];
+  el.width = 360;
+  el.height = 16 * rows.length;
+  c.font = "10px monospace";
+  rows.forEach(([label, k], i) => {
+    let m = meterState[k],
+      y = i * 16,
+      w = (x) => Math.max(0, Math.min(1, (ELISound.dbfs(x) + 60) / 60)) * 260;
+    c.fillStyle = "#1b2128"; c.fillRect(40, y + 2, 260, 12);
+    c.fillStyle = "#87e2ca"; c.fillText(label, 2, y + 12);
+    if (!m) return;
+    c.fillStyle = m.level >= 1 ? "#ff5050" : m.level > 0.7 ? "#ffd166" : "#87e2ca";
+    c.fillRect(40, y + 2, w(m.level), 12);
+    c.fillStyle = "#fff"; c.fillRect(40 + w(m.hold), y + 2, 2, 12);
+    c.fillStyle = m.clip ? "#ff5050" : "#495461"; c.fillRect(304, y + 2, 14, 12);
+    c.fillStyle = "#cfd8dc"; c.fillText(m.hold > 0 ? ELISound.dbfs(m.hold).toFixed(1) : "-inf", 322, y + 12);
+  });
+  if (performance.now() / 1000 - meterState.t < 2 || running || capturing) meterLoop = requestAnimationFrame(drawMeters);
+}
+function resetClips() { for (let k in meterState) if (meterState[k]?.clip !== undefined) meterState[k].clip = false; drawMeters(); }
+// Lossless capture: AudioWorklet "eli-capture" -> float blocks stamped with
+// the context frame of their first sample. Returns null when unavailable.
+let captureModule = null, capturing = 0;
+async function captureNode(channels) {
+  if (!ctx.audioWorklet || soundPrefs.lossless === false) return null;
+  captureModule ??= ctx.audioWorklet.addModule("data:text/javascript;charset=utf-8," + encodeURIComponent($("capture").textContent));
+  try { await captureModule; } catch (e) { captureModule = null; return null; }
+  let node = new AudioWorkletNode(ctx, "eli-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: channels, channelCountMode: "explicit", channelInterpretation: "speakers", processorOptions: { channels, block: 4096, pool: 48 } });
+  node.connect(ctx.destination); // pulls the node; it outputs silence
+  return node;
+}
+// Start capturing from an AudioNode. opts.onBlock(peak) for meters/threshold.
+// stop() resolves to {channels:[Float32Array], first, drops}.
+function startCapture(node, source, channels, onBlock) {
+  let blocks = [], first = null, drops = 0, done;
+  let finished = new Promise((r) => (done = r));
+  node.port.onmessage = ({ data: m }) => {
+    if (m.data) {
+      let copy = m.data.map((d) => d.slice(0, m.length)),
+        peak = ELISound.peakOf(copy);
+      node.port.postMessage({ recycle: m.data }, m.data.map((d) => d.buffer));
+      if (m.length) {
+        if (first === null) first = m.frame;
+        blocks.push({ frame: m.frame, data: copy });
+        if (onBlock && onBlock(peak, blocks) === false) blocks.length = 0, first = null;
+        meterFeed("input", peak);
+      }
+    }
+    drops = m.drops;
+    if (m.last) done();
+  };
+  source.connect(node);
+  node.port.postMessage({ start: true });
+  capturing++;
+  return {
+    node,
+    get first() { return first; },
+    async stop() {
+      node.port.postMessage({ stop: true });
+      await Promise.race([finished, new Promise((r) => setTimeout(r, 1000))]);
+      capturing--;
+      try { source.disconnect(node); } catch {}
+      node.disconnect();
+      if (!blocks.length) return { channels: range(channels).map(() => new Float32Array(0)), first: 0, drops };
+      let start = blocks[0].frame,
+        end = blocks.at(-1).frame + blocks.at(-1).data[0].length,
+        out = range(channels).map(() => new Float32Array(end - start));
+      for (let b of blocks) b.data.forEach((d, c) => out[c].set(d, b.frame - start)); // gaps (drops) stay silent
+      return { channels: out, first: start, drops };
+    },
+  };
+}
+function captureConstraints(extra = {}) {
+  let p = !!soundPrefs.processing; // music capture: browser voice processing off unless enabled
+  return { audio: { ...extra, echoCancellation: p, noiseSuppression: p, autoGainControl: p } };
+}
+// Round-trip latency in frames: output + base + input estimate + calibration.
+function latencyKey() { return (dev || "default") + "|" + (ctx?.sinkId || "default"); }
+function latencyModel(stream) {
+  let input = stream?.getAudioTracks?.()[0]?.getSettings?.().latency;
+  return { output: ctx.outputLatency || 0, base: ctx.baseLatency || 0, input: Number.isFinite(input) ? input : 0 };
+}
+function latencyFrames(stream) {
+  let m = latencyModel(stream),
+    cal = soundPrefs.latency[latencyKey()]?.offset || 0;
+  return Math.round((m.output + m.base + m.input + cal) * ctx.sampleRate);
+}
+function latencyText() {
+  let cal = soundPrefs.latency[latencyKey()];
+  return "Latency comp " + (latencyFrames(null) / ctx.sampleRate * 1000).toFixed(2) + " ms (output " + ((ctx.outputLatency || 0) * 1000).toFixed(1) + " + base " + ((ctx.baseLatency || 0) * 1000).toFixed(1) + (cal ? " + calibrated " + (cal.offset * 1000).toFixed(2) + " ms, " + new Date(cal.at).toLocaleDateString() : " • not calibrated") + ")";
+}
+// Calibrate: play a click train, capture it back (speaker->mic or a loopback
+// cable), cross-correlate, store measured - model per device. opts.route
+// (tests) wires click -> capture directly, e.g. through a DelayNode.
+async function calibrateLatency(opts = {}) {
+  init();
+  let stream = null, src, node;
+  try {
+    stop();
+    if (!opts.route) {
+      stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
+      src = ctx.createMediaStreamSource(stream);
+    }
+    node = await captureNode(1);
+    if (!node) throw Error("Latency calibration needs AudioWorklet");
+    let sr = ctx.sampleRate,
+      spacing = Math.round(sr * 0.25),
+      train = ELISound.clickTrain(sr, 4, spacing),
+      buf = ctx.createBuffer(1, train.length, sr),
+      click = ctx.createBufferSource();
+    buf.copyToChannel(train, 0);
+    click.buffer = buf;
+    if (opts.route) src = opts.route(click);
+    else click.connect(ctx.destination);
+    let cap = startCapture(node, src, 1);
+    await new Promise((r) => setTimeout(r, 120));
+    let at = Math.ceil((ctx.currentTime + 0.15) * sr / 128) * 128; // quantum-aligned start frame
+    click.start(at / sr);
+    say("Calibrating latency • keep quiet");
+    await new Promise((r) => setTimeout(r, (train.length / sr + 0.7) * 1000));
+    let take = await cap.stop(),
+      base = at - take.first,
+      r = ELISound.xcorrLag(train, take.channels[0], base, base + Math.round(sr * 0.5));
+    if (r.score < 0.05) throw Error("No clicks heard • raise speaker level or use a loopback cable");
+    let measured = (r.lag - base) / sr,
+      model = latencyModel(stream),
+      offset = measured - (model.output + model.base + model.input);
+    soundPrefs.latency[latencyKey()] = { offset, measured, at: Date.now(), score: r.score };
+    storeSound();
+    say("Round trip " + (measured * 1000).toFixed(2) + " ms • offset " + (offset * 1000).toFixed(2) + " ms stored");
+    render();
+    return { measured, offset, model, score: r.score };
+  } catch (e) {
+    say(e.message);
+    throw e;
+  } finally {
+    stream?.getTracks().forEach((t) => t.stop());
+  }
+}
+function toBuffer(channels) {
+  let b = ctx.createBuffer(channels.length, Math.max(1, channels[0].length), ctx.sampleRate);
+  channels.forEach((c, j) => c.length && b.copyToChannel(c, j));
+  return b;
+}
+// Destructive cut points (capture start/end) get a short raised-cosine fade.
+function edgeFades(channels, ms = 3) {
+  let n = Math.min(Math.round(ctx.sampleRate * ms / 1000), channels[0].length >> 1);
+  for (let c of channels) { ELISound.fadeIn(c, 0, n); ELISound.fadeOut(c, c.length, n); }
+  return channels;
+}
+let transportFrame = null;
 function download(data, name) {
   let a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -1106,12 +2209,12 @@ async function bounce() {
     c = new OfflineAudioContext(
       2,
       Math.ceil(
-        (pool[p.id].duration * (p.end - p.start) * 48000) / 2 ** (p.tune / 12),
+        (pool[p.id].duration * (p.end - p.start) * exportRate()) / 2 ** (p.tune / 12),
       ),
-      48000,
+      exportRate(),
     );
   fire(c, selected, 0, 127);
-  download(wav(await c.startRendering()), "Pad-" + (selected + 1) + ".wav");
+  exportWav(await c.startRendering(), "Pad-" + (selected + 1) + ".wav");
 }
 async function take(blob, i, name) {
   let b = await audio().decodeAudioData(await blob.arrayBuffer());
@@ -1124,6 +2227,7 @@ function file(kind) {
   let f = $("picker");
   f.value = "";
   f.accept = kind === "project" ? ".pulse,.json" : kind==="kit"?"audio/*,.zip":"audio/*";
+  if (kind === "kit") loadFflate().catch(() => {});
   f.multiple = kind === "kit";
   f.onchange = async () => {
     try {
@@ -1153,22 +2257,64 @@ function file(kind) {
 }
 let threshold = 0,
   channels = 2;
+// Pad sampling. Lossless path: float PCM from the capture worklet (session
+// rate, no codec). MediaRecorder (compressed) stays as the fallback.
 async function record() {
   if (recorder?.state === "recording") {
     recorder.stop();
     return;
   }
+  init();
+  let i = selected,
+    stream;
   try {
-    let i = selected,
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: channels,
-          autoGainControl: false,
-          echoCancellation: false,
-          noiseSuppression: false,
-        },
-      }),
-      chunks = [],
+    stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ channelCount: channels }));
+    let node = await captureNode(channels);
+    if (!node) return recordCompressed(stream, i);
+    let src = ctx.createMediaStreamSource(stream),
+      live = !threshold,
+      pre = Math.ceil((ctx.sampleRate * 0.5) / 4096);
+    let cap = startCapture(node, src, channels, (peak, blocks) => {
+      if (live) return;
+      if (peak * 100 >= threshold) {
+        live = true;
+        say("Recording");
+      } else if (blocks.length > pre) blocks.splice(0, blocks.length - pre);
+    });
+    recorder = {
+      state: "recording",
+      async stop() {
+        if (recorder.state !== "recording") return;
+        recorder.state = "inactive";
+        let take = await cap.stop();
+        stream.getTracks().forEach((t) => t.stop());
+        try {
+          if (!live) throw Error("Threshold not reached");
+          if (take.channels[0].length < 256) throw Error("Take too short");
+          backup();
+          edgeFades(take.channels);
+          assign(i, pool.push(toBuffer(take.channels)) - 1, "Take " + (i + 1));
+          source = pads[selected].id;
+          cuts = [];
+          drawPads();
+          syncEngine();
+          say("Take loaded • lossless " + ctx.sampleRate + " Hz float" + (take.drops ? " • " + take.drops + " frames dropped" : ""));
+        } catch (e) {
+          say(e.message);
+        }
+        render();
+      },
+    };
+    say(live ? "Recording" : "Armed • waiting for signal");
+    render();
+  } catch (e) {
+    stream?.getTracks().forEach((t) => t.stop());
+    say("Input unavailable • " + e.message);
+  }
+}
+async function recordCompressed(stream, i) {
+  try {
+    let chunks = [],
       mic = ctx.createMediaStreamSource(stream),
       an = ctx.createAnalyser(),
       a = new Float32Array(2048),
@@ -1315,7 +2461,7 @@ function encode(b) {
   return btoa(s);
 }
 let cache = new WeakMap();
-function snapshot() {
+function snapshot(audioRef) {
   init();
   let ids = [
       ...new Set(
@@ -1356,6 +2502,7 @@ function snapshot() {
     raw,
     samples: ids.map((id) => {
       let b = pool[id];
+      if (audioRef) return audioRef(b);
       if (!cache.has(b)) cache.set(b, encode(b));
       return cache.get(b);
     }),
@@ -1368,7 +2515,9 @@ async function api(path, data) {
     body: JSON.stringify(data),
   });
   if (!r.ok) throw Error(await r.text());
-  return r.json();
+  let result = await r.json();
+  statusFromServer(path, result);
+  return result;
 }
 async function save(auto = false) {
   try {
@@ -1377,7 +2526,7 @@ async function save(auto = false) {
       let result = await api("save", { state, name: projectName, auto,expected:revision }); revision=result.revision;
       say("Saved • " + result.path);
       dirty = false;
-    } else {await libraryIO("beat:"+projectName,state);say("Saved in this browser • "+projectName);dirty=false}
+    } else {await libraryIO("beat:"+projectName,{...state,cloudBase});say("Saved in this browser • "+projectName);dirty=false}
   } catch (e) {
     say("Save failed • " + e.message);
   }
@@ -1385,7 +2534,7 @@ async function save(auto = false) {
 async function openProject(d) {
   validateImport(d);
   const settings=d.mixer
-  if((d.banks.length>16||settings?.limit===64)&&!allow64)throw Error("64-track project requires Studio")
+  if((d.banks.length>16||settings?.limit===64)&&!allow64){if(cloudMode&&studioPlan)setTimeout(()=>openPlans());throw Error(cloudMode&&studioPlan?"64-track project requires Studio • choose a plan to open it":"64-track project requires Studio")}
   if(settings){
     if(![16,64].includes(settings.limit)||settings.limit<d.banks.length||settings.strips.length!==64||settings.notes.length!==16)throw Error('Invalid mixer')
     let num=(x,l,h)=>{if(!Number.isInteger(x)||x<l||x>h)throw Error("Mixer value out of range")}
@@ -1423,6 +2572,7 @@ async function openProject(d) {
     ),
   );
   stop();
+  cloudBase = null;
   pool = buffers;
   if(settings)({limit,master,velocity,strips,notes,inChannel,fixed}=settings)
   else {limit=16;strips=range(64).map(trackDefaults);notes=range(16).map(i=>36+i)}
@@ -1462,6 +2612,7 @@ async function disk(action) {
     if (action === "name") {
       let v = prompt("Project folder name", projectName);
       if (v && /^[A-Za-z0-9 _-]{1,60}$/.test(v)) {
+        if (v !== projectName) cloudBase=null;
         projectName = v;revision=0;
         dirty = false;
       }
@@ -1479,9 +2630,10 @@ async function disk(action) {
     }
     if (action === "suggest") {
       say("Asking local Ollama…");
-      proposal = await api("suggest", { name: projectName });
+      const answer = await api("suggest", { name: projectName });
+      proposal = { threshold: answer.threshold, gap: answer.gap };
       say(
-        "Suggested sensitivity " +
+        (answer.fallback ? "Local defaults: sensitivity " : "Suggested sensitivity ") +
           proposal.threshold +
           "%, gap " +
           proposal.gap +
@@ -1560,19 +2712,25 @@ let engine,
   sent = [],
   currentStep = 0,
   realStart = 0;
+function processorURL() {
+  // Chromium rejects blob:null worklet imports on file:// documents.
+  const code = $("processor").textContent;
+  return location.protocol === "file:"
+    ? "data:text/javascript;charset=utf-8," + encodeURIComponent(code)
+    : URL.createObjectURL(new Blob([code], {type:"text/javascript"}));
+}
 async function boot() {
   if (loading || engine || !ctx.audioWorklet) return;
   loading = true;
   try {
-    let url = URL.createObjectURL(
-      new Blob([$("processor").textContent], { type: "text/javascript" }),
-    );
+    let url = processorURL();
     await ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
     engine = new AudioWorkletNode(ctx, "pulse53", { outputChannelCount: [2] });
-    engine.connect(ctx.destination);
+    engine.reportStart = true;
+    engine.connect(plugMaster||ctx.destination);
     engine.port.onmessage = ({ data: e }) => {
-      if(e.stats){voiceCount=e.count;peak=e.peak;return}if(!running)return;if(e.i>=0){midiSend(e.i>>4,e.i%16,e.v);return}
+      if(e.started!=null){transportFrame=e.started;return}if(e.stats){voiceCount=e.count;peak=e.peak;meterFeed("pre",e.prePeak??e.peak);meterFeed("bus",e.busPeak??e.peak);meterFeed("post",e.peak);return}if(!running)return;if(e.i>=0){midiSend(e.i>>4,e.i%16,e.v);return}
       if (e.i === -2) {
         if (mode === 1) output?.send([248]);
         return;
@@ -1581,13 +2739,7 @@ async function boot() {
       pos = (e.s + 1) % (bars * 16);
       next = ctx.currentTime + stepDuration(e.s);
       history = [[ctx.currentTime, e.s]];
-      $("meter").textContent =
-        "P" + (e.k + 1) + " • " + (1 + (e.s >> 4)) + " • " + ((e.s % 16) + 1);
-      document
-        .querySelectorAll(".now")
-        .forEach((el) => el.classList.remove("now"));
-      if (page === 0 && bar === e.s >> 4)
-        $("s" + (e.s % 16))?.classList.add("now");
+      showStep(e.s, e.k);
       lanes[bank][e.k].forEach((r, i) => {
         if (r[e.s]) flash(i);
       });
@@ -1602,6 +2754,8 @@ function syncEngine(engineNode = engine, sentBuffers = sent) {
   if (!engineNode) return;
   let ps = [],
     events = [],
+    offbeats = [],
+    order = 0,
     chain = songOn ? song : [pattern];
   banks.forEach((arr, b) =>
     arr?.forEach((p, i) => {
@@ -1611,12 +2765,11 @@ function syncEngine(engineNode = engine, sentBuffers = sent) {
         let a = pool[id];
         if (sentBuffers[id] !== a) {
           sentBuffers[id] = a;
-          engineNode.port.postMessage({
-            id,
-            buf: range(Math.min(2, a.numberOfChannels)).map((j) =>
-              a.getChannelData(j),
-            ),
-          });
+          // Transfer private PCM copies once. Never detach the editor's AudioBuffer.
+          const buf = range(Math.min(2, a.numberOfChannels)).map((j) =>
+            a.getChannelData(j).slice(),
+          );
+          engineNode.port.postMessage({id, buf}, buf.map(channel => channel.buffer));
         }
       }
       ps[b * 16 + i] = {
@@ -1629,20 +2782,21 @@ function syncEngine(engineNode = engine, sentBuffers = sent) {
   chain.forEach((k, j) => {
     for (let s = 0; s < bars * 16; s++) {
       let straight = (j * bars * 16 + s) * 120,
-        t = straight + (s % 2 ? 5 * Math.round(48 * (swing / 100 - 0.5)) : 0);
-      events.push({ t, i: -1, k, s });
+        lane = s % 2 ? offbeats : events;
+      lane.push({ t: straight, i: -1, k, s, order: order++ });
       if (mode === 1)
         for (let a = 0; a < 6; a++)
-          events.push({ t: straight + a * 20, i: -2 });
+          events.push({ t: straight + a * 20, i: -2, order: order++ });
       lanes.forEach((arr, b) =>
         arr?.[k].forEach((r, i) => {
           if (r[s]) {
             let h = raw.findLast(
               (z) => z.b === b && z.k === k && z.i === i && z.s === s,
             );
-            events.push({
+            lane.push({
+              order: order++,
               t: clamp(
-                t + (h ? h.offset * (1 - quant / 100) : 0),
+                straight + (h ? h.offset * (1 - quant / 100) : 0),
                 j * bars * 1920,
                 (j + 1) * bars * 1920 - 1,
               ),
@@ -1659,6 +2813,8 @@ function syncEngine(engineNode = engine, sentBuffers = sent) {
       pads: ps,boost:10**(master/20),stats:engineNode===engine,send:sendNotes&&engineNode===engine,
       bpm,
       total: chain.length * bars * 1920,
+      bars, swing,
+      offbeats: offbeats.sort((a, b) => a.t - b.t),
       events: events.sort((a, b) => a.t - b.t),
     },
   });
@@ -1708,6 +2864,27 @@ let clips = [],
   dev = "",
   devices = [],
   beatGain = 85;
+// Export format, capture and latency controls (studio page).
+const EXPORT_FORMATS = [[16, true, "16-bit • TPDF dither"], [16, false, "16-bit • no dither"], [24, true, "24-bit • TPDF dither"], [32, false, "32-bit float"]];
+function soundPanel() {
+  let f = EXPORT_FORMATS.findIndex(([b, d]) => b === soundPrefs.bits && (b === 32 || d === soundPrefs.dither));
+  setTimeout(drawMeters);
+  return (
+    row(
+      sel(EXPORT_FORMATS.map((x) => x[2]), f, "soundPrefs.bits=EXPORT_FORMATS[x][0];soundPrefs.dither=EXPORT_FORMATS[x][1];storeSound()"),
+      sel(["Render 48 kHz", "Render at session " + (ctx?.sampleRate || "") + " Hz"], soundPrefs.rate === "session" ? 1 : 0, "setSound('rate',x?'session':'48000')"),
+      sel(["Overs: ask", "Overs: lower to -0.3 dBFS", "Overs: export as is"], ["ask", "reduce", "keep"].indexOf(soundPrefs.over), "setSound('over',['ask','reduce','keep'][x])"),
+    ) +
+    row(
+      btn("Calibrate latency", "calibrateLatency().catch(()=>{})"),
+      btn(soundPrefs.processing ? "Voice processing on" : "Voice processing off", "setSound('processing',!soundPrefs.processing)", soundPrefs.processing ? "on" : ""),
+      btn("Reset clip", "resetClips()"),
+    ) +
+    "<canvas id=meters style=\"width:100%;max-width:360px;height:64px\"></canvas><p>" +
+    (ctx ? latencyText() : "") +
+    " • IN input, PRE engine pre-master, BUS after master gain (before soft clip), OUT engine output.</p>"
+  );
+}
 function studio() {
   return (
     row(
@@ -1723,12 +2900,13 @@ function studio() {
     '<select id=devices onchange="dev=this.value"></select>' +
     slider("Beat level", beatGain, 0, 130, "beatGain=x") +
     row(btn("Listen mix", "audMix()"), btn("WAV mix", "mix()")) +
+    soundPanel() +
     vocals
       .map(
         (v, i) =>
           row(
             btn("Take " + (i + 1), "solo(" + i + ")"),
-            btn("Stem", "download(wav(pool[v.id]),'take-" + i + ".wav')"),
+            btn("Stem", "exportWav(pool[vocals[" + i + "].id],'take-" + i + ".wav')"),
             btn(
               v.mute ? "Unmute" : "Mute",
               "vocals[" + i + "].mute=!vocals[" + i + "].mute;render()",
@@ -1762,18 +2940,66 @@ async function inputs() {
     say(e.message);
   }
 }
-async function vocal() {
+// Vocal overdub. Lossless path: capture worklet stamps the context frame of
+// the first sample; the take is placed at first - roundTripLatency - transport
+// zero (engine-reported start frame). opts.source (tests) replaces the mic.
+let lastTake = null;
+async function vocal(opts = {}) {
   if (vrec) return;
+  init();
+  let stream = null;
   try {
     stop();
-    let stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        deviceId: dev ? { exact: dev } : undefined,
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
+    if (!opts.source) stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
+    let nch = stream?.getAudioTracks()[0]?.getSettings?.().channelCount === 1 || opts.mono ? 1 : 2,
+      node = await captureNode(nch);
+    if (!node) return vocalCompressed(stream);
+    let src = opts.source || ctx.createMediaStreamSource(stream),
+      lat = opts.source && opts.latencyFrames != null ? opts.latencyFrames : latencyFrames(stream),
+      fallback = null;
+    if (mon && stream) {
+      monitor = ctx.createMediaStreamSource(stream);
+      monitor.connect(ctx.destination);
+    }
+    let cap = startCapture(node, src, nch);
+    transportFrame = null;
+    vrec = {
+      state: "recording",
+      async stop() {
+        if (vrec?.state !== "recording") return;
+        vrec.state = "inactive";
+        let take = await cap.stop();
+        monitor?.disconnect();
+        stream?.getTracks().forEach((t) => t.stop());
+        stop();
+        vrec = null;
+        try {
+          if (take.channels[0].length < 256) throw Error("Take too short");
+          let zero = transportFrame ?? fallback ?? take.first,
+            ms = ((take.first - lat - zero) / ctx.sampleRate) * 1000;
+          edgeFades(take.channels);
+          vocals.push({ id: pool.push(toBuffer(take.channels)) - 1, gain: 85, ms: clamp(ms, -1000, 600000), mute: false });
+          lastTake = { first: take.first, zero, lat, ms, drops: take.drops, exact: transportFrame != null };
+          dirty = true;
+          say("Vocal take " + vocals.length + " ready • lossless • placed " + ms.toFixed(2) + " ms incl. " + ((lat / ctx.sampleRate) * 1000).toFixed(2) + " ms latency");
+        } catch (e) {
+          say(e.message);
+        }
+        render();
       },
-    });
+    };
+    await start();
+    fallback = engine ? Math.round(ctx.currentTime * ctx.sampleRate) : Math.round((history[0]?.[0] ?? ctx.currentTime) * ctx.sampleRate);
+    render();
+    say("Recording • lossless • Vocals → End take");
+  } catch (e) {
+    stream?.getTracks().forEach((t) => t.stop());
+    vrec = null;
+    say(e.message);
+  }
+}
+async function vocalCompressed(stream) {
+  try {
     let chunks = [],
       r = (vrec = new MediaRecorder(stream));
     if (mon) {
@@ -1825,20 +3051,39 @@ async function renderAudio(seconds) {
           .map((v) => pool[v.id].duration + v.ms / 1000),
       );
   if (total > 900) throw Error("Render in sections of 15 minutes or less");
-  let c = new OfflineAudioContext(2, Math.round(48000 * total), 48000);
-  if (c.audioWorklet) {
-    let url = URL.createObjectURL(
-      new Blob([$("processor").textContent], { type: "text/javascript" }),
-    );
-    await c.audioWorklet.addModule(url);
-    URL.revokeObjectURL(url);
-    let node = new AudioWorkletNode(c, "pulse53", { outputChannelCount: [2] }),
-      g = c.createGain();
-    g.gain.value = beatGain / 100;
-    node.connect(g).connect(c.destination);
-    syncEngine(node, []);
-    node.port.postMessage({ start: true });
-  } else {
+  let rate = exportRate();
+  for (let attempt = 0; ; attempt++) {
+    let c = new OfflineAudioContext(2, Math.round(rate * total), rate), started = null;
+    if (c.audioWorklet) {
+      let url = processorURL();
+      await c.audioWorklet.addModule(url);
+      URL.revokeObjectURL(url);
+      let node = new AudioWorkletNode(c, "pulse53", { outputChannelCount: [2] }),
+        g = c.createGain();
+      g.gain.value = beatGain / 100;
+      node.connect(g).connect(window.ELIPlugins?.printTarget?.(c)||c.destination);
+      node.port.onmessage = ({ data }) => { if (data && data.started != null && started == null) started = data.started; };
+      syncEngine(node, []);
+      node.port.postMessage({ start: true, notifyStart: true });
+      // Port messages reach the worklet asynchronously; without this hold the
+      // offline render could run its first quanta (or all of a short render)
+      // before the pads and start arrive. Hold frame 0 until they are delivered.
+      c.suspend(0).then(() => new Promise((r) => setTimeout(r, 20 * 4 ** attempt))).then(() => c.resume());
+    }
+    renderRest(c, chain, total);
+    let out = await c.startRendering();
+    if (!c.audioWorklet) return out;
+    for (let i = 0; started == null && i < 50; i++) await new Promise((r) => setTimeout(r, 4));
+    if (started === 0 || attempt >= 3) {
+      if (started !== 0) console.warn("ELI render: beat engine started at frame", started);
+      lastRender = { started, attempt };
+      return out;
+    }
+  }
+}
+let lastRender = null;
+function renderRest(c, chain, total) {
+  if (!c.audioWorklet) {
     let t = 0;
     while (t < total)
       for (let k of chain)
@@ -1861,13 +3106,12 @@ async function renderAudio(seconds) {
       s.connect(g).connect(c.destination);
       s.start(Math.max(0, v.ms / 1000), Math.max(0, -v.ms / 1000));
     }
-  return c.startRendering();
 }
 async function mix() {
   init();
   try {
     say("Rendering mix…");
-    download(wav(await renderAudio()), "ELI-" + bpm + ".wav");
+    exportWav(await renderAudio(), "ELI-" + bpm + ".wav");
     say("WAV exported");
   } catch (e) {
     say(e.message);
@@ -1883,10 +3127,56 @@ async function audMix() {
   a.start();
 }
 async function libraryIO(key,value){
+ if(value!==undefined&&String(key).startsWith("beat:"))queueMicrotask(()=>{statusSaved=true;updateSaveBadge()})
  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("ELI-studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("library");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
  try{return await new Promise((resolve,reject)=>{const tx=db.transaction("library",value===undefined?"readonly":"readwrite"),s=tx.objectStore("library"),q=value===undefined?s.get(key):s.put(value,key);tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)})}finally{db.close()}
 }
-async function recallBrowser(){try{init();let data=await libraryIO("beat:"+projectName);if(!data)throw Error("No saved beat named "+projectName);await openProject(data);say("Recalled "+projectName)}catch(e){say(e.message)}}
+async function recallBrowser(){try{
+ init()
+ const data=await libraryIO("beat:"+projectName)
+ if(!data)throw Error("No saved beat named "+projectName)
+ const link=data.cloudToken&&await libraryIO('cloud:'+data.cloudToken)
+ await openProject(data)
+ cloudBase=link||data.cloudBase||null
+ say("Recalled "+projectName)
+}catch(e){say(e.message)}}
+let cloudBase=null
+async function openCloud(library=''){
+ if(!document.querySelector('meta[name=eli-cloud]'))return
+ try{
+  await loadAsset('cloud.js')
+  const cloud=library?window.ELILibraryCloud(library):window.ELICloud
+  const scoped=link=>library&&link?{...link,library}:link
+  const dialog=document.createElement('dialog')
+  document.body.append(dialog)
+  dialog.onclose=()=>{cloud.unmount();dialog.remove()}
+  cloud.mount(dialog,{
+   ...eliHost,
+   ...(library?{library,customer:()=>true,entitled:()=>true}:{}),
+   async exportPortable(prepare){
+    const title=projectName, previous=cloudBase, base=(previous?.library||'')===library?previous:null, state=snapshot(b=>b)
+    const {data,blob,hash}=await prepare(state,{wav,encode,clamp})
+    const token=crypto.randomUUID()
+    await libraryIO('beat:'+title,{...data,cloudBase:base,cloudToken:token})
+    return {title,blob,hash,revision,base,async commit(link){
+     if(projectName===title&&cloudBase===previous){
+      cloudBase=scoped(link)
+      await libraryIO('cloud:'+token,cloudBase)
+     }
+    }}
+   },
+   async importPortable(bytes,title,link){
+    const data=JSON.parse(new TextDecoder().decode(bytes))
+    if(await libraryIO('beat:'+title)) title=title.slice(0,50)+' '+crypto.randomUUID().slice(0,8)
+    await openProject(data)
+    projectName=title;cloudBase=scoped(link)
+    await libraryIO('beat:'+title,{...data,cloudBase})
+    render()
+   }
+  })
+  dialog.showModal()
+ }catch(e){say('Cloud unavailable • '+e.message)}
+}
 async function browserClip(file,ext){
  if(!/^(mp4|m4v|mov|mkv|webm)$/.test(ext))throw Error("Use MP4 or WebM")
  const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),x=>x.toString(16).padStart(2,"0")).join("")+"."+ext
@@ -1996,14 +3286,27 @@ async function selectVideo(i) {
   render();
   try {
     say("Making proxy…");
-    let r = !local?new Response(await libraryIO(clips[i].key)):await fetch("/proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: projectName, key: clips[i].key }),
-    });
-    if (!r.ok) throw Error(await r.text());
-    if (proxyURL) URL.revokeObjectURL(proxyURL);
-    proxyURL = URL.createObjectURL(await r.blob());
+    // Desktop: stream the proxy with Range requests when the server offers GET /proxy/<project>/<key>.
+    // Otherwise (older server, or the cloud build) fall back to downloading the whole proxy as a blob.
+    let url = "";
+    if (local)
+      try {
+        let u = "/proxy/" + encodeURIComponent(projectName) + "/" + encodeURIComponent(clips[i].key),
+          t = await fetch(u, { headers: { Range: "bytes=0-0" } });
+        if (t.ok && /^video\//.test(t.headers.get("Content-Type") || "")) url = u;
+        await t.body?.cancel();
+      } catch {}
+    if (!url) {
+      let r = !local?new Response(await libraryIO(clips[i].key)):await fetch("/proxy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: projectName, key: clips[i].key }),
+      });
+      if (!r.ok) throw Error(await r.text());
+      url = URL.createObjectURL(await r.blob());
+    }
+    if (proxyURL?.startsWith("blob:")) URL.revokeObjectURL(proxyURL);
+    proxyURL = url;
     if ($("screen")) {
       $("screen").src = proxyURL;
       $("screen").currentTime = clips[i].start;
@@ -2072,7 +3375,7 @@ const escapeLabel=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const audible=b=>!strips[b].mute&&(!strips.slice(0,limit).some(t=>t.solo)||strips[b].solo)
 function mixPad(p,b){let t=strips[b];return {...p,gain:p.gain*t.volume/100,pan:clamp(p.pan+t.pan,-100,100),group:p.group?p.group+8*b:0,mute:p.mute||!audible(b)}}
 function upgrade(){
- if(!allow64){if(cloudMode)checkout();else say('The Studio plan unlocks 64 tracks');return}
+ if(!allow64){if(cloudMode)openPlans();else say('The Studio plan unlocks 64 tracks');return}
  limit=64;render();touchUpdate();say('64 tracks enabled for this project')
 }
 function renameTrack(){let v=prompt('Track name',strips[bank].name);if(v?.trim()){strips[bank].name=v.trim().slice(0,20);render()}}
@@ -2086,7 +3389,14 @@ function tracksView(){
 function matrixStep(b,s){init();if(!banks[b])createTrack(b);let a=lanes[b][pattern][selected],j=16*bar+s;a[j]=a[j]?0:velocity;render();touchUpdate()}
 function createTrack(b){banks[b]=structuredClone(banks[0]);lanes[b]=range(8).map(()=>range(16).map(()=>Array(128).fill(0)))}
 function chooseTrack(x){if(x>=limit)return upgrade();choose(x)}
-function skin(i){document.body.style.setProperty('--skin','url("assets/panel'+i+'.webp")');try{localStorage.eliSkin=i}catch{}}
+// Every asset URL is a complete literal here so cloudflare/build.mjs can rewrite it. Only the active skin is fetched.
+const ASSETS={fflate:'assets/fflate.js',panels:['assets/panel0.webp','assets/panel1.webp','assets/panel2.webp','assets/panel3.webp']}
+function skin(i){i=ASSETS.panels[i]?i:0;document.body.style.setProperty('--skin','url("'+ASSETS.panels[i]+'")');try{localStorage.eliSkin=i}catch{}}
+function loadFflate(){
+ // ZIP support loads on first use so it stays out of the first paint. A failed load can be retried.
+ if(window.fflate)return Promise.resolve(window.fflate)
+ return loadScript(ASSETS.fflate).then(()=>{if(!window.fflate)throw Error();return window.fflate}).catch(()=>{throw Error('ZIP support could not load • check the connection or import the audio files directly')})
+}
 function midiSend(b,i,v){
  if(!sendNotes||!output||!audible(b)||banks[b]?.[i]?.mute)return
  let t=strips[b],ch=t.channel-1,n=clamp(notes[i]+t.transpose,0,127)
@@ -2116,7 +3426,7 @@ async function kitFiles(files){
  let b=bank,decoded=[],size=0
  if(files.length===1&&/\.zip$/i.test(files[0].name)){
  if(files[0].size>67108864)throw Error('ZIP exceeds 64 MiB')
- const entries=fflate.unzipSync(new Uint8Array(await files[0].arrayBuffer()),{filter:f=>{if(!/\.(wav|mp3|flac|ogg|m4a|aif|aiff)$/i.test(f.name)||f.name.includes('__MACOSX'))return false;size+=f.originalSize;if(size>100663296)throw Error('Expanded kit exceeds 96 MiB');return true}})
+ const entries=(await loadFflate()).unzipSync(new Uint8Array(await files[0].arrayBuffer()),{filter:f=>{if(!/\.(wav|mp3|flac|ogg|m4a|aif|aiff)$/i.test(f.name)||f.name.includes('__MACOSX'))return false;size+=f.originalSize;if(size>100663296)throw Error('Expanded kit exceeds 96 MiB');return true}})
  files=Object.entries(entries).map(([name,a])=>new File([a],name.split('/').pop())).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))
  }
  if(!files.length)throw Error('No audio files found')
@@ -2147,11 +3457,332 @@ function midiExport(){
  track(events)}
  download(new Blob([new Uint8Array([77,84,104,100,0,0,0,6,0,1,...word(chunks.length),1,224]),...chunks]),'ELI.mid')
 }
-async function checkout(portal=false){try{if(!portal&&!confirm('Continue to Stripe to review the 64-track subscription? Save your beat before leaving.'))return;let r=await fetch(portal?'/api/portal':'/api/checkout' ,{method:'POST'});if(!r.ok)throw Error('Checkout is not enabled yet');location.href=(await r.json()).url}catch(e){say(e.message)}}
+// Status strip: one compact row of honest badges. A badge exists only when its feature does.
+// save: always (local-first) • axiom: when the server reports a verify result • ollama: after a desktop suggestion
+// aws: desktop sync outbox (/sync_status) • cloud: set by the Cloud module through eliHost.cloudStatus()
+const statusBadges = new Map(), BADGE_ORDER = ["beta", "save", "axiom", "ollama", "aws", "cloud"];
+let statusSaved = false, awsAvailable, syncInfo = null, syncTimer = 0;
+function setBadge(key, text, tone = "", title = "") {
+  let old = statusBadges.get(key);
+  if (text == null) { if (!old) return; statusBadges.delete(key) }
+  else if (old && old.text === text && old.tone === tone && old.title === title) return;
+  else statusBadges.set(key, { text: String(text), tone, title: String(title) });
+  uiDraw.badges = true;
+  requestDraw();
+}
+function drawBadges() {
+  uiDraw.badges = false;
+  let box = $("badges");
+  if (!box) return;
+  box.replaceChildren(...BADGE_ORDER.filter((k) => statusBadges.has(k)).map((k) => {
+    let b = statusBadges.get(k), e = document.createElement("span");
+    e.dataset.badge = k;
+    e.className = b.tone;
+    e.textContent = b.text;
+    if (b.title) e.title = b.title;
+    if (k === "aws" && syncInfo?.state === "conflict_fork_required") {
+      e.setAttribute("role", "button"); e.tabIndex = 0; e.style.cursor = "pointer";
+      e.onclick = e.onkeydown = (ev) => { if (ev.type === "click" || ev.key === "Enter") explainConflict() };
+    }
+    return e;
+  }));
+}
+function updateSaveBadge() {
+  let where = local ? "Disk" : "Browser";
+  if (dirty) setBadge("save", where + " • unsaved", "warn", "Changes since the last save. Press Save.");
+  else if (statusSaved) setBadge("save", where + " • saved" + (local && revision ? " r" + revision : ""), "", local ? "Saved to " + projectName : "Saved in this browser only");
+  else setBadge("save", "Local-first", "off", local ? "Projects save to this computer" : "Projects save in this browser");
+}
+function statusFromServer(path, result) {
+  if (!result || typeof result !== "object") return;
+  if (["save", "load", "previous", "forward", "recover"].includes(path)) {
+    statusSaved = true;
+    updateSaveBadge();
+    let v = result.verified;
+    if (typeof v === "boolean" || (v && typeof v === "object" && typeof v.ok === "boolean")) {
+      let ok = typeof v === "boolean" ? v : v.ok;
+      setBadge("axiom", ok ? "Axiom0 • verified" : "Axiom0 • check failed", ok ? "" : "bad", ok ? "Ledger chain verified by the local server" : "The local ledger did not verify. Keep this folder and check the server log.");
+    }
+    if (path === "save") pollSync();
+  }
+  if (path === "suggest" && typeof result.fallback === "boolean")
+    setBadge("ollama", result.fallback ? "Ollama • local defaults" : "Ollama • ready", result.fallback ? "off" : "", result.fallback ? "Ollama did not answer; built-in defaults were proposed" : "Suggestion from local Ollama");
+}
+async function pollSync() {
+  if (!local) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(pollSync, 30000);
+  if (document.hidden) return;
+  try {
+    if (awsAvailable === undefined) {
+      try { let c = await api("capabilities", { name: projectName }); awsAvailable = c?.adapters?.aws?.available } catch { awsAvailable = null }
+    }
+    let d = syncInfo = await api("sync_status", { name: projectName }), n = Number(d.pending_count) || 0;
+    if (d.state === "synced") setBadge("aws", "AWS • synced", "", "Cloud copy matches revision " + (d.local_tip?.revision ?? ""));
+    else if (d.state === "pending") setBadge("aws", awsAvailable === false ? "Local • " + n + " saved" : "AWS • " + n + " queued", "off", awsAvailable === false ? "Saved locally; AWS sync is not configured" : "Waiting to sync");
+    else if (d.state === "failed") setBadge("aws", "AWS • review needed", "bad", "A sync failed and will not retry on its own");
+    else if (d.state === "conflict_fork_required") setBadge("aws", "AWS • conflict", "bad", "Local work is kept. Tap for options.");
+    else setBadge("aws", null);
+  } catch { syncInfo = null; setBadge("aws", null) }
+}
+function explainConflict() {
+  let c = syncInfo?.conflict;
+  switchTo(7);
+  say("Sync conflict" + (c ? " at revision " + c.revision + " (base " + c.base_revision + ")" : "") + " • your local work is kept • to export a fork run: " + (syncInfo?.commands?.fork || "the sync --fork command on the desktop"));
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && local) pollSync() });
+setInterval(updateSaveBadge, 1000);
+// Studio billing (cloud build only). Server text is always inserted with textContent, never innerHTML.
+let studioPlan=null,plansBox=null,plansOpener=null,studioReady=null
+const STUDIO_FREE=['16 tracks, each with 16 pads and its own kit','Sampling, chop, vocals, video and Blueback','MIDI, WAV and video export • browser saves'],
+ STUDIO_PLUS=['64 tracks on four pages of 16','Own kit, level, pan, mute, solo, channel and gate on every track','Save and reopen 64-track projects • 64-track MIDI export']
+function studioEl(tag,props={},...kids){let e=document.createElement(tag);for(let [k,v] of Object.entries(props)){if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v)}for(let k of kids.flat())if(k!=null&&k!==false)e.append(k instanceof Node?k:document.createTextNode(String(k)));return e}
+function studioMoney(amount,currency,perMonth=false){
+ let code=String(currency||'usd').toUpperCase(),f
+ try{f=new Intl.NumberFormat(undefined,{style:'currency',currency:code})}catch{return (amount/100).toFixed(2)+' '+code}
+ let digits=f.resolvedOptions().maximumFractionDigits,value=amount/10**digits
+ if(!perMonth&&Number.isInteger(value))f=new Intl.NumberFormat(undefined,{style:'currency',currency:code,minimumFractionDigits:0,maximumFractionDigits:0})
+ return f.format(value)
+}
+const studioDate=s=>s?new Intl.DateTimeFormat(undefined,{dateStyle:'medium'}).format(new Date(s*1000)):'',
+ studioName={month:'Monthly',year:'Yearly',lifetime:'Lifetime'}
+// A Stripe customer (not a beta session). Beta sessions use plan:'beta' and never get Billing or a restore key.
+const studioPaid=d=>!!d?.customer&&d.plan!=='beta'&&!String(d.customer).startsWith('beta_'),
+ studioBetaOn=d=>d?.plan==='beta'&&!!d.active,
+ studioBetaOpen=d=>!!d?.beta&&(d.beta===true||d.beta.enabled===true)
+function studioApply(d,touch=false){
+ // Billing UI exists when checkout is ready, when beta codes are open, or for a beta session (active or ended).
+ studioPlan=d&&(d.ready||studioBetaOpen(d)||d.plan==='beta')?d:null
+ allow64=!!studioPlan&&d.tracks===64&&!d.past_due
+ if(allow64&&limit===16){limit=64;if(touch)touchUpdate()}
+ render()
+ let b=$('studioBtn')
+ if(studioPlan&&!b){b=studioEl('button',{id:'studioBtn',type:'button',onclick:()=>openPlans()});document.querySelector('header').append(b)}
+ if(b){b.hidden=!studioPlan;b.textContent=studioPaid(studioPlan)?'Billing':studioBetaOn(studioPlan)||!studioPlan?.ready?'Beta':'Plans'}
+ if(studioPlan?.plan==='beta')setBadge('beta',studioPlan.active?'Beta access until '+studioDate(studioPlan.expires):'Beta ended',studioPlan.active?'':'off',studioPlan.active?'Every Studio feature is unlocked until then':'Projects stay readable. Choose a plan or enter a new code for 64 tracks.')
+ else setBadge('beta',null)
+}
+async function studioPost(path,body){
+ let r=await fetch(path,{method:'POST',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined}),d={}
+ try{d=await r.json()}catch{}
+ return [r,d]
+}
+function studioStripeURL(u){try{let x=new URL(u);return x.protocol==='https:'&&(x.hostname==='checkout.stripe.com'||x.hostname==='billing.stripe.com')}catch{return false}}
+async function checkout(choice){
+ // checkout(true) opens the Stripe billing portal; checkout('month'|'year'|'lifetime') starts Stripe Checkout.
+ const portal=choice===true,note=t=>{if($('studioNote'))$('studioNote').textContent=t;else say(t)}
+ if(!studioPlan&&!portal){say('Checkout is not enabled yet');return}
+ try{
+  note(portal?'Opening Billing…':'Opening secure checkout…')
+  let [r,d]=await studioPost(portal?'/api/portal':'/api/checkout',portal?null:{plan:choice||'month'})
+  if(r.ok&&studioStripeURL(d.url)){location.href=d.url;return}
+  if(r.status===409){note(d.portal?'You already have a Studio subscription. Open Billing to manage it.':'This browser already has Studio. Use Billing to manage it.');if(d.portal)studioBillingAction();await entitlement();return}
+  if(r.status===400)throw Error('That plan is not available right now. Choose another option.')
+  if(r.status===404)throw Error('No Studio purchase is linked to this browser. Use a restore key.')
+  if(r.status===503)throw Error(d.error==='Billing disabled'?'Checkout is not enabled yet':'Billing is temporarily unavailable. Try again in a few minutes.')
+  throw Error(portal?'Billing could not be opened. Try again.':'Checkout could not be started. Try again.')
+ }catch(e){note(e.message==='Failed to fetch'?'You appear to be offline. Try again when connected.':e.message)}
+}
 async function entitlement(){
  if(!document.querySelector('meta[name=eli-cloud]'))return
  cloudMode=true;allow64=false
- try{const res=await fetch('/api/plan');let d=await res.json();if(d.customer){let button=document.createElement('button');button.textContent='Billing';button.onclick=()=>checkout(true);document.querySelector('header').append(button)}allow64=d.tracks===64;if(allow64)limit=64;render()}catch{}
+ // Strip ?studio=welcome and ?beta=CODE before any await so a reload never repeats them and the code leaves the address bar.
+ let u=new URL(location.href),welcome=u.searchParams.get('studio')==='welcome',code=(u.searchParams.get('beta')||'').trim()
+ if(welcome||u.searchParams.has('beta')){u.searchParams.delete('studio');u.searchParams.delete('beta');window.history.replaceState(window.history.state,'',u.pathname+u.search+u.hash)}
+ try{const res=await fetch('/api/plan',{cache:'no-store'});if(!res.ok)throw Error();studioApply(await res.json())}catch{studioApply(null)}
+ // Each claim starts a fresh cloud space, so a link never re-claims over an active beta or a paid plan.
+ if(code&&(studioBetaOn(studioPlan)||studioPaid(studioPlan)&&studioPlan.active)){say(studioPaid(studioPlan)?'Studio is already active in this browser • beta link ignored':'Beta access is already active in this browser');if(studioPlan&&welcome)openPlans('welcome')}
+ else if(code)await betaCode(code,true)
+ else if(studioPlan&&welcome)openPlans('welcome')
+}
+async function betaCode(code,fromLink=false){
+ const note=t=>{if($('studioNote'))$('studioNote').textContent=t;else say(t)}
+ code=String(code||'').trim()
+ if(!code){note('Enter the beta code you were sent.');return}
+ try{
+  note('Checking your beta code…')
+  let [r,d]=await studioPost('/api/beta',{code})
+  if(r.ok&&d&&typeof d==='object'&&(d.ready||studioBetaOpen(d)||d.plan==='beta')){
+   studioApply(d,true)
+   if(plansBox?.open)studioView()
+   let t=studioBetaOn(d)?'Beta access until '+studioDate(d.expires)+' • every Studio feature unlocked':allow64?'Studio is already active in this browser':'That beta code has expired'
+   note(t);say(t);return
+  }
+  throw Error(r.status===403?'That beta code was not recognised or has expired. Check it and try again.':r.status===404?'Beta access is not open right now.':r.status===503?'Beta access is temporarily unavailable. Try again in a few minutes.':'The beta code could not be checked. Try again.')
+ }catch(e){
+  let t=e.message==='Failed to fetch'?'You appear to be offline. Try again when connected.':e.message
+  if(fromLink&&studioPlan){openPlans();$('studioNote').textContent=t}else note(t)
+  if(fromLink)say(t)
+ }
+}
+function openPlans(mode){
+ if(!studioPlan){say('Checkout is not enabled yet');return}
+ if(mode==='welcome'&&!studioPaid(studioPlan))mode=''
+ if(!plansBox){
+  plansBox=studioEl('dialog',{id:'plans','aria-labelledby':'plansTitle'})
+  plansBox.addEventListener('keydown',e=>{
+   e.stopPropagation()
+   if(e.key!=='Tab')return
+   let f=[...plansBox.querySelectorAll('button,input,a[href],[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled&&x.offsetParent)
+   if(!f.length)return
+   if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();f.at(-1).focus()}
+   else if(!e.shiftKey&&document.activeElement===f.at(-1)){e.preventDefault();f[0].focus()}
+  })
+  plansBox.addEventListener('close',()=>{plansOpener?.focus?.();plansOpener=null})
+  plansBox.addEventListener('click',e=>{e.stopPropagation();let r=plansBox.getBoundingClientRect();if(e.target===plansBox&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))plansBox.close()})
+  plansBox.addEventListener('change',e=>e.stopPropagation())
+  document.body.append(plansBox)
+ }
+ if(!plansBox.open)plansOpener=document.activeElement
+ studioView(mode)
+ if(!plansBox.open)plansBox.showModal()
+ ;(plansBox.querySelector('[autofocus]')||plansBox.querySelector('button'))?.focus()
+}
+// Plugins tab (index 13): assets/plugins.js is loaded on first open and mounted once into #plugrack.
+let plugMaster=null,plugMounted=null
+function plugInsert(node){if(engine){try{engine.disconnect(plugMaster||ctx.destination)}catch{}engine.connect(node||ctx.destination)}plugMaster=node||null}
+const plugHost={...eliHost,
+  ctx:()=>(init(),ctx),bpm:()=>bpm,track:()=>bank,selectedPad:()=>selected,
+  getPadBuffer:i=>pads[i]?pool[pads[i].id]||null:null,
+  padInfo:i=>({name:pads[i]?.name||"",start:pads[i]?.start??0,end:pads[i]?.end??1}),
+  checkpoint:()=>backup(),
+  setPad(i,b,name,group){assign(i,pool.push(b)-1,name);if(group!=null)pads[i].group=group},
+  updatePad(i,b,name,start=0,end=1){let p=pads[i];p.id=pool.push(b)-1;p.name=name;p.start=start;p.end=end},
+  commit(){source=pads[selected].id;cuts=[];dirty=true;syncEngine();drawPads()},
+  insertMaster:plugInsert,
+  async fetchPack(){let r=await fetch(eliHost.cloud()?"/api/pack":eliAsset("plugins/studio.json"),{credentials:"same-origin",cache:"no-store"});if(!r.ok){let e=Error(r.status===403?"Studio plugins need an active Studio plan":"Could not load Studio plugins");e.status=r.status;throw e}return r.json()}}
+function plugins(){if(plugMounted)return;plugMounted=loadAsset("plugins.js").then(()=>window.ELIPlugins.mount($("plugrack"),plugHost)).catch(e=>{plugMounted=null;eliHost.say(e.message||"Plugins failed to load")})}
+function studioView(mode){
+ const d=studioPlan,plans=(d.plans||[]).filter(p=>p&&['month','year','lifetime'].includes(p.id)&&Number.isFinite(p.amount)),by=Object.fromEntries(plans.map(p=>[p.id,p]))
+ let head=studioEl('div',{class:'row'},studioEl('h2',{id:'plansTitle'},mode==='welcome'?'Welcome to ELI Studio':studioPaid(d)?'Your ELI Studio plan':d.plan==='beta'||!d.ready?'ELI Studio beta':'ELI Studio plans'),studioEl('button',{type:'button',class:'close','aria-label':'Close plans',onclick:()=>plansBox.close()},'✕'))
+ let body=[head]
+ if(mode==='welcome'){
+  let key=studioEl('code',{id:'studioKey'},'Loading your restore key…')
+  body.push(studioEl('p',{},d.tracks===64?'64 tracks are unlocked in this browser.':'Your purchase is being confirmed. Reopen Plans in a moment if 64 tracks are not unlocked yet.'),
+   studioEl('p',{class:'warn'},'Save this key. It unlocks Studio on another browser or after clearing cookies.'),
+   studioEl('div',{class:'keybox'},key,studioCopyButton(key)))
+  studioShowKey(key)
+  body.push(studioEl('div',{class:'row'},studioEl('button',{type:'button',class:'on',autofocus:true,onclick:()=>plansBox.close()},'Start making beats')))
+ }else{
+  const paid=studioPaid(d),beta=d.plan==='beta'
+  if(paid)body.push(studioAccount(d))
+  if(beta)body.push(studioBeta(d))
+  if(!d.ready&&!allow64)body.push(studioEl('p',{},'Studio checkout is not enabled yet.'))
+  if(!d.ready&&studioBetaOpen(d)&&!allow64)body.push(studioBetaForm())
+  if(d.ready&&!(paid&&d.active)&&!studioBetaOn(d)&&!d.past_due){
+   if(!paid)body.push(studioEl('div',{class:'compare'},
+    studioEl('section',{'aria-label':'Free plan'},studioEl('h3',{},'Free • 16 tracks'),studioEl('ul',{},STUDIO_FREE.map(x=>studioEl('li',{},x))),studioEl('p',{},'Free forever')),
+    studioEl('section',{'aria-label':'Studio plan',class:'pick'},studioEl('h3',{},'Studio • 64 tracks'),studioEl('ul',{},['Everything in Free',...STUDIO_PLUS].map(x=>studioEl('li',{},x))))))
+   if(plans.length)body.push(studioPicker(d,plans,by))
+   else body.push(studioEl('p',{},'Studio checkout is not available right now.'))
+   body.push(studioRestore())
+  }
+  if(d.ready&&studioBetaOpen(d)&&!allow64)body.push(studioBetaForm())
+ }
+ body.push(studioEl('output',{id:'studioNote',role:'status','aria-live':'polite'}),studioFooter(d))
+ plansBox.replaceChildren(...body)
+}
+function studioAccount(d){
+ let lines=[],box=studioEl('div',{class:'account'})
+ let state=d.active?'Studio • '+(studioName[d.plan]||'Active')+' • 64 tracks':d.past_due?'Studio • payment needed':'Free • 16 tracks'
+ lines.push(studioEl('h3',{},state))
+ if(d.past_due)lines.push(studioEl('p',{class:'warn',role:'alert'},'Your last payment did not go through. Open Billing to update your card.'))
+ if(d.active&&d.plan==='lifetime')lines.push(studioEl('p',{},'Lifetime access • nothing renews'))
+ else if(d.active&&d.trialing)lines.push(studioEl('p',{},'Free trial'+(d.renews?' until '+studioDate(d.renews)+(d.cancel_at_period_end?'':' • then '+(studioName[d.plan]||'').toLowerCase()+' billing starts'):'')))
+ if(d.active&&d.plan!=='lifetime'&&d.renews&&!d.trialing&&!d.cancel_at_period_end)lines.push(studioEl('p',{},'Renews '+studioDate(d.renews)))
+ if(d.cancel_at_period_end&&d.renews)lines.push(studioEl('p',{class:'warn'},'Cancels on '+studioDate(d.renews)+'. Studio stays active until then. Turn renewal back on in Billing.'))
+ if(!d.active&&!d.past_due)lines.push(studioEl('p',{},'No active Studio plan is linked to this browser.'))
+ if(d.duplicate)lines.push(studioEl('p',{class:'warn',role:'alert'},'More than one Studio subscription is active for you. Open Billing and cancel the extra one so you are not charged twice.'))
+ let key=studioEl('code',{id:'studioKey',hidden:true})
+ lines.push(studioEl('div',{class:'row'},
+  studioEl('button',{type:'button',class:d.past_due||d.duplicate?'on':'',autofocus:true,onclick:()=>checkout(true)},'Billing'),
+  studioEl('button',{type:'button',onclick:e=>{key.hidden=false;e.target.disabled=true;key.parentElement.hidden=false;studioShowKey(key)}},'Show restore key'),
+  studioEl('button',{type:'button',onclick:()=>studioSignOut()},'Sign out')),
+  studioEl('div',{class:'keybox',hidden:true},key,studioCopyButton(key)))
+ let life=(d.plans||[]).find(p=>p?.id==='lifetime'&&Number.isFinite(p.amount))
+ if(d.active&&(d.plan==='month'||d.plan==='year')&&life)lines.push(studioEl('div',{class:'switch'},
+  studioEl('p',{},'Lifetime Studio is '+studioMoney(life.amount,life.currency)+' once. Your subscription will not renew after this purchase. You keep Studio for the time already paid; that period is not refunded.'),
+  studioEl('div',{class:'row'},studioEl('button',{type:'button',onclick:()=>checkout('lifetime')},'Switch to Lifetime'))))
+ box.append(...lines);return box
+}
+function studioBeta(d){
+ let on=studioBetaOn(d)
+ return studioEl('div',{class:'account'},
+  studioEl('h3',{},on?'Beta • every Studio feature':'Beta access ended'),
+  studioEl('p',{},on?'Beta access until '+studioDate(d.expires)+'. 64 tracks and every Studio feature are unlocked in this browser.':'Your beta access ended'+(d.expires?' on '+studioDate(d.expires):'')+'. Your projects stay readable and can be downloaded. 64 tracks need a plan or a new code.'),
+  studioEl('div',{class:'row'},studioEl('button',{type:'button',autofocus:on,onclick:()=>studioSignOut()},'Sign out')))
+}
+function studioBetaForm(){
+ let input=studioEl('input',{id:'betaCode',type:'text',autocomplete:'off',autocapitalize:'characters',spellcheck:'false',placeholder:'ELIB-…',maxlength:'200'})
+ return studioEl('form',{class:'restore beta',onsubmit:e=>{e.preventDefault();betaCode(input.value)}},
+  studioEl('label',{for:'betaCode'},'Have a beta code?'),
+  studioEl('div',{class:'row'},input,studioEl('button',{type:'submit'},'Use code')),
+  studioPlan?.plan==='beta'?studioEl('p',{},'A new code starts a fresh space. Download your projects first.'):null)
+}
+function studioBillingAction(){
+ if(!$('studioNote')||$('studioAction'))return
+ $('studioNote').after(studioEl('div',{class:'row',id:'studioAction'},studioEl('button',{type:'button',class:'on',onclick:()=>checkout(true)},'Billing')))
+}
+function studioFooter(d){
+ let f=studioEl('footer',{class:'legal'},d.ready?studioEl('p',{},'Secure payment by Stripe. Cancel anytime in Billing.'):null)
+ let terms=typeof d.terms_url==='string'&&/^https:\/\/[^\s"<>]+$/.test(d.terms_url)?d.terms_url:'',mail=typeof d.support_email==='string'&&/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(d.support_email)?d.support_email:''
+ if(terms||mail)f.append(studioEl('p',{},terms?studioEl('a',{href:terms,target:'_blank',rel:'noopener'},'Terms'):null,terms&&mail?' • ':null,mail?'Need help? ':null,mail?studioEl('a',{href:'mailto:'+mail},mail):null))
+ return f
+}
+function studioPicker(d,plans,by){
+ let wrap=studioEl('fieldset',{class:'periods'},studioEl('legend',{},'Choose how to pay')),chosen=by.year?'year':plans[0].id
+ let trial=studioEl('p',{class:'trial'}),go=studioEl('button',{type:'button',class:'on'})
+ const saving=by.month&&by.year&&by.month.currency===by.year.currency?1-by.year.amount/(12*by.month.amount):0
+ const sync=()=>{trial.hidden=!(d.trial_days>0&&chosen!=='lifetime');trial.textContent='Starts with a '+d.trial_days+'-day free trial. Cancel any time before it ends in Billing.';go.textContent=chosen==='lifetime'?'Buy lifetime Studio':d.trial_days>0?'Start free trial':'Continue to checkout'}
+ for(let p of plans){
+  let price=studioMoney(p.amount,p.currency),detail=p.id==='month'?price+' per month':p.id==='year'?price+' per year':price+' once'
+  let extra=p.id==='year'?[studioMoney(Math.round(p.amount/12),p.currency,true)+' per month',saving>=.01?'save '+Math.floor(saving*100)+'%':null].filter(Boolean).join(' • '):p.id==='lifetime'?'No renewals • Studio forever':'Cancel any time'
+  let input=studioEl('input',{type:'radio',name:'studioPeriod',value:p.id,checked:p.id===chosen,onchange:()=>{chosen=p.id;sync()}})
+  wrap.append(studioEl('label',{class:'period'},input,studioEl('span',{},studioEl('b',{},studioName[p.id]),' ',detail,studioEl('small',{},extra))))
+ }
+ go.onclick=()=>checkout(chosen)
+ sync()
+ return studioEl('div',{},wrap,trial,studioEl('p',{},'Save your beat first. Checkout opens Stripe in this tab and returns here.'),studioEl('div',{class:'row'},go))
+}
+function studioRestore(){
+ let input=studioEl('input',{id:'restoreKey',type:'text',autocomplete:'off',autocapitalize:'characters',spellcheck:'false',placeholder:'ELI-…',maxlength:'200'})
+ let form=studioEl('form',{class:'restore',onsubmit:e=>{e.preventDefault();restoreStudio(input.value)}},
+  studioEl('label',{for:'restoreKey'},'Already paid? Enter your restore key'),
+  studioEl('div',{class:'row'},input,studioEl('button',{type:'submit'},'Restore')))
+ return form
+}
+async function restoreStudio(key){
+ const note=t=>{if($('studioNote'))$('studioNote').textContent=t;else say(t)}
+ key=String(key||'').trim()
+ if(!key){note('Enter the restore key from your welcome screen.');return}
+ try{
+  note('Checking your key…')
+  let [r,d]=await studioPost('/api/restore',{key})
+  if(!r.ok||!d.ready)throw Error(r.status===403?'That restore key was not recognised':r.status===503?'Billing is temporarily unavailable. Try again in a few minutes.':'Restore failed. Try again.')
+  studioApply(d,true)
+  if(plansBox?.open)studioView()
+  let t=d.tracks===64&&!d.past_due?'Studio restored • 64 tracks unlocked':'Key accepted • no active Studio plan on this account'
+  note(t);say(t)
+ }catch(e){note(e.message==='Failed to fetch'?'You appear to be offline. Try again when connected.':e.message)}
+}
+async function studioShowKey(target){
+ try{let [r,d]=await studioPost('/api/key');if(!r.ok||typeof d.key!=='string')throw Error();target.textContent=d.key}
+ catch{target.textContent='Your key could not be loaded. Open Plans → Show restore key later.'}
+}
+function studioCopyButton(source){
+ return studioEl('button',{type:'button','aria-label':'Copy restore key',onclick:async e=>{
+  let text=source.textContent,b=e.currentTarget
+  if(!/^ELI-/i.test(text))return
+  try{await navigator.clipboard.writeText(text)}catch{let r=document.createRange();r.selectNodeContents(source);getSelection().removeAllRanges();getSelection().addRange(r);try{document.execCommand('copy')}catch{}}
+  b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}},'Copy')
+}
+async function studioSignOut(){
+ try{let [r]=await studioPost('/api/signout');if(!r.ok)throw Error()}catch{if($('studioNote'))$('studioNote').textContent='Sign out failed. Try again.';return}
+ let wide=limit===64&&banks.length>16
+ if(!wide)limit=16
+ plansBox?.close()
+ await entitlement()
+ say(wide?'Signed out • save now; 64-track projects need Studio to reopen':'Signed out • this browser is on the Free plan')
 }
 function stretch(factor) {
   let p = pads[selected],
@@ -2211,5 +3842,5 @@ function disconnectBB(){clearInterval(linkTimer);$('statusBB').textContent='Loca
 async function linkBB(){disconnectBB();if(!local)return say('Start main.py to link a headend')
 async function poll(){try{let d=await api('blueback',{name:projectName});$('statusBB').textContent='HEADEND • '+d.state+'　PGM '+d.program+'　PVW '+d.preview+'\n'+d.sources.join('  /  ')}catch(e){disconnectBB();$('statusBB').textContent='Headend unavailable • local switching active';return false}return true}if(await poll())linkTimer=setInterval(poll,3000)}
 
-try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();entitlement();
+try{skin(+localStorage.eliSkin||0)}catch{skin(0)}render();studioReady=entitlement();updateSaveBadge();if(local)pollSync();
 </script></html>
