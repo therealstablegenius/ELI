@@ -1,6 +1,6 @@
 # ELI conformance gate
 
-Run `bash tests/fast.sh` from the repository root with Node 24 and Python 3.11+.
+Install the hosted test dependencies with `python -m pip install -r requirements-hosted.txt`. Run `bash tests/fast.sh` from the repository root with Node 24 and Python 3.11+.
 To run only the shared checks:
 
 ```sh
