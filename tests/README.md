@@ -39,3 +39,7 @@ regenerating it. Timing arrays are zero-based absolute sample deadlines; the
 end of a loop is exclusive. Compute video frames directly from ticks, not from
 an already rounded sample. Update implementations only after reviewing the
 expected behavior, then run the full gate.
+
+## Hosted release check
+
+After building in the cloudflare directory, run `CHROME=/path/to/chromium python tests/launch_cloud.py` at the repository root. It starts an isolated local Worker and R2 store, tests touch playback and a second browser restoring a beat, then removes the test store. Do not provide production credentials to this test.

@@ -1,5 +1,9 @@
 # ELI V53 Workstation
-See [Cloudflare setup](cloudflare/START-HERE.md). From a source checkout run `cd cloudflare` and `node build.mjs` before deployment. Keep the assets folder alongside ELI.html.
+[ELI Studio](https://eliworkstation.com) · [Cloudflare setup](cloudflare/START-HERE.md) · [Release checks](tests/README.md)
+
+The hosted edition opens on the Kansas City cover. Choose **Open studio** to play the 16 pads. Adjust **Hit** for touch velocity or **Master** for output level. Use **Kits** to load your own audio, **Chop** for automatic or live slicing, **MIDI** to connect a controller, and **Hardware** to inspect available devices.
+
+Projects can stay on the device or be saved manually to a private library. The free edition has 16 tracks. Studio adds 64-track access and a larger sound library. Checkout requires a configured Stripe account, prices and signed webhook. The production deploy configuration preserves the existing private R2 binding.
 
 
 [Team server and billing setup](TEAMS.md) • Browser edition supports device-local saves and WebM export. Use the desktop server for FFmpeg MP4 rendering.

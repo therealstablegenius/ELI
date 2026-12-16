@@ -29,6 +29,7 @@ function seedAssets(destAssets) {
 function seedEliHtml(destHtml) {
   if (hasFullSource) {
     cpSync(join(repoRoot, 'ELI.html'), destHtml)
+    cpSync(join(here,'sleeve.html'),join(dirname(destHtml),'cloudflare','sleeve.html'))
     return
   }
   writeFileSync(

@@ -1,3 +1,4 @@
+import {validProject} from './validate.mjs'
 // One conditional catalog per customer commits heads and quota together. A snapshot
 // is immutable, with a unique name even when two writers propose the same revision.
 const MiB = 1024 ** 2
@@ -19,7 +20,8 @@ export async function handleProjects(req, env, url, account, {json}) {
   // Only the Worker can resolve identity. A beta invitation may be shared;
   // require the complete per-claim tenant, never just the invitation ID.
   const beta = /^beta_[0-9A-F]{10}_[0-9A-F]{32}$/.test(account?.customer)
-  if (!beta && !/^cus_[A-Za-z0-9]{1,128}$/.test(account?.customer)) return fail(401, 'Sign in to Studio')
+  const personal = account?.personal === true && /^free_[a-f0-9]{64}$/.test(account.customer)
+  if (!beta && !personal && !/^cus_[A-Za-z0-9]{1,128}$/.test(account?.customer)) return fail(401, 'Sign in to Studio')
   const route = /^\/api\/projects(?:\/([a-zA-Z0-9_-]{1,64})(\/revisions)?)?$/.exec(url.pathname)
   if (!route) return fail(404, 'Unknown project route')
   const [, id, history] = route
@@ -33,10 +35,10 @@ export async function handleProjects(req, env, url, account, {json}) {
     return fail(403, 'Studio is required to save to the cloud')
   const root = 'u/' + account.customer + '/p/'
   const index = root + 'heads.json'
-  const keep = setting(env.ELI_CLOUD_KEEP, 10, 25)
-  const limit = setting(env.ELI_CLOUD_QUOTA_MB, 2048, 65536) * MiB
-  const cap = setting(env.ELI_CLOUD_MAX_MB, 50, 50) * MiB
-  const count = setting(env.ELI_CLOUD_COUNT, 100, 100)
+  const keep = personal ? 3 : setting(env.ELI_CLOUD_KEEP, 10, 25)
+  const limit = personal ? 60 * MiB : setting(env.ELI_CLOUD_QUOTA_MB, 2048, 65536) * MiB
+  const cap = personal ? 12 * MiB : setting(env.ELI_CLOUD_MAX_MB, 50, 50) * MiB
+  const count = personal ? 5 : setting(env.ELI_CLOUD_COUNT, 100, 100)
   const headers = req.headers
   const conflict = v => reply({error:'conflict', head:v ? summary(v) : {revision:0, updated:null, size:0}}, 409)
   // A later sweep handles interrupted requests or cleanup failures. Never remove
@@ -100,8 +102,20 @@ export async function handleProjects(req, env, url, account, {json}) {
       const key = root + id + '/' + crypto.randomUUID()
       let stored
       try {
-        // Direct, known-length request stream. R2 computes and checks SHA-256.
-        stored = await bucket.put(key, req.body, {sha256})
+        // Free uploads are small and validated before any persistent write.
+        // Studio uploads stream directly. R2 verifies both payloads by digest.
+        let content = req.body
+        if (personal) {
+          content = await req.arrayBuffer()
+          if (content.byteLength !== size) return fail(400, 'Incorrect Content-Length')
+          let project
+          try { project = JSON.parse(new TextDecoder().decode(content)) }
+          catch { return fail(422,'Invalid project file') }
+          if (project?.mixer?.limit === 64 || project?.banks?.length > 16)
+            return fail(403,'Save this 64-track project in your Studio library.')
+          if (!validProject(project)) return fail(422,'Check the project and its audio before uploading.')
+        }
+        stored = await bucket.put(key, content, {sha256})
       } catch (error) {
         if (/checksum|digest|hash|sha-?256|length|10037/i.test(error.message)) return fail(400, 'Invalid upload checksum or length')
         throw error

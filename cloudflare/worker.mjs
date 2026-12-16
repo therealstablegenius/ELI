@@ -1,5 +1,6 @@
 // All durable billing state lives in Stripe. Only public plan details are cached.
 import {handlePack} from './pack.mjs'
+import {personal} from './workspaces.mjs'
 import {handleProjects} from './projects.mjs'
 
 const encoder = new TextEncoder()
@@ -41,7 +42,7 @@ async function identity(env, id, version) {
 // Basil: subscriptions.items.data[].{price.id,current_period_end}, subscription.status,
 // cancel_at_period_end, Checkout line_items.data[].price.id, payment_intent.latest_charge.
 export async function stripe(key, route, params, {optional = false, retryKey} = {}) {
-  const headers = {Authorization:'Bearer ' + key, 'Stripe-Version':'2025-03-31.basil'}
+  const headers = {Authorization:'Bearer ' + key, 'Stripe-Version':'2026-11-18.endive'}
   if (retryKey) headers['Idempotency-Key'] = retryKey
   const response = await fetch('https://api.stripe.com/v1/' + route, {
     method:params ? 'POST' : 'GET', headers, redirect:'error',
@@ -66,7 +67,7 @@ function plans(env) {
 async function catalog(env, api) {
   const account = await digest(env.ELI_STRIPE_KEY)
   const results = await Promise.allSettled(plans(env).map(async ({id, interval, price}) => {
-    if (!priceId.test(price) || (!interval && !env.ELI_STRIPE_WEBHOOK)) return null
+    if (!priceId.test(price) || !env.ELI_STRIPE_WEBHOOK || (!interval && env.ELI_FOUNDER_OPEN !== '1')) return null
     const key = [account, id, price].join(':')
     const hit = cache.get(key)
     if (hit && hit.until > Date.now()) return hit.value
@@ -237,6 +238,7 @@ async function checkout(req, api, env, c, origin) {
   const data = await body(req)
   const plan = data && plans(env).find(p => p.id === (data.plan === undefined ? 'month' : data.plan))
   if (!plan || !priceId.test(plan.price)) return error('Unknown plan', 400)
+  if (!env.ELI_STRIPE_WEBHOOK) return error('Billing disabled',503)
   const conflict = () => json({error:'Already subscribed', portal:true},409)
   if (lifetime(c)) return conflict()
   const subs = await subscriptions(api, env, c?.id)
@@ -246,14 +248,12 @@ async function checkout(req, api, env, c, origin) {
   const params = {
     mode:plan.interval ? 'subscription' : 'payment', allow_promotion_codes:true,
     'line_items[0][price]':plan.price, 'line_items[0][quantity]':1,
-    client_reference_id:nonce,
+    client_reference_id:nonce, integration_identifier:'eli_studio_bzkthqxw',
     success_url:origin + '/api/return?session_id={CHECKOUT_SESSION_ID}', cancel_url:origin + '/'
   }
   if (c) params.customer = c.id
   else if (!plan.interval) params.customer_creation = 'always'
-  if (!plan.interval) params['payment_method_types[0]'] = 'card'
   if (plan.interval && !subs.history && trialDays(env)) {
-    params['payment_method_types[0]'] = 'card'
     params.payment_method_collection = 'always'
     params['subscription_data[trial_period_days]'] = trialDays(env)
   }
@@ -265,7 +265,7 @@ async function checkout(req, api, env, c, origin) {
 
 const paymentId = /^pi_[A-Za-z0-9]+$/
 
-// Re-check the latest charge even on a browser return or a webhook retry:
+// Re-check the latest charge on every signed webhook delivery:
 // a late completion must not undo an earlier refund or dispute.
 async function grant(api, env, s) {
   const intent = s.payment_intent, charge = intent?.latest_charge
@@ -301,7 +301,7 @@ async function complete(api, env, url, start) {
   if (!s || !equal(s.client_reference_id, nonce)) return error('Use the original checkout browser', 403)
   const c = await customer(api,s.customer)
   if (!c) return json({error:'Customer unavailable'},403,clear)
-  if (s.mode === 'payment' && !await grant(api,env,s)) return error('Payment not completed',403)
+  if (s.mode === 'payment' && s.payment_status !== 'paid') return error('Payment not completed',403)
   const headers = new Headers({...apiHeaders, Location:'/?studio=welcome'})
   headers.append('Set-Cookie', await signIn(env,c))
   headers.append('Set-Cookie', cookie('__Host-eli-start', '', 0))
@@ -482,6 +482,7 @@ export default {
       .find(v => v.startsWith(name + '='))?.slice(name.length + 1)
     const api = (route, params, options) => stripe(env.ELI_STRIPE_KEY, route, params, options)
     try {
+      if (path === '/api/library' || path.startsWith('/api/library/')) return await personal(req,env,url,read)
       const token = read('__Host-eli')
       if (post && path === '/api/signout')
         return ready || betaEnabled(env) || read(betaAccess) || read(betaReader) ? signout() : disabled()

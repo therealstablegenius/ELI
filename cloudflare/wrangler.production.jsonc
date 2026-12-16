@@ -1,0 +1,36 @@
+{
+  "name": "eli-v53-studio",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "keep_vars": true,
+  "routes": [
+    {
+      "pattern": "eliworkstation.com",
+      "custom_domain": true
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PROJECTS",
+      "bucket_name": "eli-projects"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LIBRARY_WRITES",
+      "namespace_id": "53016",
+      "simple": {
+        "limit": 12,
+        "period": 60
+      }
+    }
+  ]
+}

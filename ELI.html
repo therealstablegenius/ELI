@@ -1329,6 +1329,7 @@ for (let j of range(16)) {
 drawPads();
 onkeydown = (e) => {
   if (
+    document.querySelector("#sleeve:not([hidden]),dialog[open]") ||
     e.repeat ||
     e.ctrlKey ||
     e.metaKey ||
@@ -1408,7 +1409,7 @@ function render() {
           "pattern=x;render()",
         ),
         sel(
-          range(8).map((i) => i + 1 + " bars"),
+          range(8).map((i) => i ? (i + 1) + " bars" : "1 bar"),
           bars - 1,
           "stop();bars=x+1;bar=0;render()",
         ),
@@ -1577,7 +1578,7 @@ function render() {
       row(
         btn("Portable copy", "disk('portable')"),
         btn("Open file", "file('project')"),
-        ...(document.querySelector('meta[name=eli-cloud]') ? [btn("Cloud","openCloud()")] : []),
+        ...(document.querySelector('meta[name=eli-cloud]') ? [btn("Cloud","window.eliLibrary ? window.eliLibrary() : openCloud()")] : []),
       ) +
       (local
         ? row(
@@ -3140,24 +3141,27 @@ async function recallBrowser(){try{
  say("Recalled "+projectName)
 }catch(e){say(e.message)}}
 let cloudBase=null
-async function openCloud(){
+async function openCloud(library=''){
  if(!document.querySelector('meta[name=eli-cloud]'))return
  try{
   await loadAsset('cloud.js')
+  const cloud=library?window.ELILibraryCloud(library):window.ELICloud
+  const scoped=link=>library&&link?{...link,library}:link
   const dialog=document.createElement('dialog')
   document.body.append(dialog)
-  dialog.onclose=()=>{window.ELICloud.unmount();dialog.remove()}
-  window.ELICloud.mount(dialog,{
+  dialog.onclose=()=>{cloud.unmount();dialog.remove()}
+  cloud.mount(dialog,{
    ...eliHost,
+   ...(library?{library,customer:()=>true,entitled:()=>true}:{}),
    async exportPortable(prepare){
-    const title=projectName, base=cloudBase, state=snapshot(b=>b)
+    const title=projectName, previous=cloudBase, base=(previous?.library||'')===library?previous:null, state=snapshot(b=>b)
     const {data,blob,hash}=await prepare(state,{wav,encode,clamp})
     const token=crypto.randomUUID()
     await libraryIO('beat:'+title,{...data,cloudBase:base,cloudToken:token})
     return {title,blob,hash,revision,base,async commit(link){
-     if(projectName===title&&cloudBase===base){
-      cloudBase=link
-      await libraryIO('cloud:'+token,link)
+     if(projectName===title&&cloudBase===previous){
+      cloudBase=scoped(link)
+      await libraryIO('cloud:'+token,cloudBase)
      }
     }}
    },
@@ -3165,7 +3169,7 @@ async function openCloud(){
     const data=JSON.parse(new TextDecoder().decode(bytes))
     if(await libraryIO('beat:'+title)) title=title.slice(0,50)+' '+crypto.randomUUID().slice(0,8)
     await openProject(data)
-    projectName=title;cloudBase=link
+    projectName=title;cloudBase=scoped(link)
     await libraryIO('beat:'+title,{...data,cloudBase})
     render()
    }

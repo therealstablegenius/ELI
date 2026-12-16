@@ -14,7 +14,7 @@ for (const account of [{customer:'cus_1', active:true, plan:'month'}, {customer:
   assert.equal(r.headers.get('Cache-Control'), 'private, no-store')
   if (!built) { assert.equal(r.status, 503); continue }
   assert.equal(r.status, 200, account.plan)
-  const body = await r.json(), src = JSON.parse(readFileSync(new URL('../assets/plugins/studio.json', import.meta.url)))
+  const body = await r.json(), src = JSON.parse(readFileSync(new URL(existsSync(new URL('../assets/plugins/studio.json',import.meta.url))?'../assets/plugins/studio.json':'./studio-pack.json', import.meta.url)))
   assert.deepEqual(body, src)
   assert.equal(Object.keys(body.plugins).length, 90)
 }

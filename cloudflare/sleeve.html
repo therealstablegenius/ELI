@@ -1,0 +1,38 @@
+<div id="sleeve">
+  <div class="shelf">
+    <div class="brandbox">
+      <svg class="logotype" viewBox="0 0 132 50" role="img" aria-label="ELI"><path fill="currentColor" d="M1 1h55v11H1zm0 19h46v10H1zm0 18h55v11H1zM66 1h13v37h28v11H66zm51 0h13v48h-13z"/></svg>
+      <span>V53<br>WORKSTATION</span>
+    </div>
+    <div class="topnav">
+      <button id="projectLink">Projects</button>
+      <button id="plansLink">Plans</button>
+      <button id="signLink" class="outline">Sign in</button>
+    </div>
+  </div>
+  <div class="groove">
+    <div class="copy">
+      <div class="micro"><span class="level" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> ELI STUDIO</div>
+      <h1>Make beats.<br><i>Cut video.</i></h1>
+      <p>Sequence drums, sample sounds, record vocals and edit your video in one workstation.</p>
+      <button id="enterStudio" class="honey">Open studio <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+      <div class="entryNote">Free to start <span>·</span> No sign-in needed</div>
+    </div>
+    <figure>
+      <div class="jacket"><img width="1344" height="756" fetchpriority="high" src="/assets/eli-cover.webp" alt="Kansas City at night with a portrait, golden record, brass instruments and patterned cloth."></div>
+      <figcaption><span>HOWARD RICE MEDIA</span><span class="stamp"></span><span>KANSAS CITY, MO</span></figcaption>
+    </figure>
+  </div>
+  <div class="fast" aria-label="Studio shortcuts">
+    <button data-tab="0"><svg viewBox="0 0 36 36" aria-hidden="true"><defs><g id="dotrow" fill="currentColor" stroke="none"><rect x="2" y="2" width="6" height="6" rx="1.2"/><rect x="11" y="2" width="6" height="6" rx="1.2"/><rect x="20" y="2" width="6" height="6" rx="1.2"/><rect x="29" y="2" width="6" height="6" rx="1.2"/></g></defs><use href="#dotrow"/><use href="#dotrow" y="9"/><use href="#dotrow" y="18"/><use href="#dotrow" y="27"/></svg><span>Beat maker<small>16 pads &amp; sequencer</small></span></button>
+    <button data-tab="8"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="12" y="2" width="12" height="21" rx="6"/><path d="M6 16a12 12 0 0 0 24 0M18 28v6m-6 0h12M12 10h4m-4 5h4m4-5h4m-4 5h4"/></svg><span>Vocal booth<small>Record &amp; mix takes</small></span></button>
+    <button data-tab="9"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="2" y="5" width="32" height="26" rx="3"/><path d="M2 11h32M2 25h32M10 5v6m8-6v6m8-6v6M10 25v6m8-6v6m8-6v6M15 15l6 3-6 3z"/></svg><span>Video editor<small>Trim &amp; sync clips</small></span></button>
+  </div>
+</div>
+<dialog id="locker" aria-labelledby="lockerTitle">
+  <div class="modalbar"><span class="micro">ELI &nbsp; / &nbsp; V53</span><button id="dismiss" aria-label="Close workspace">×</button></div>
+  <h2 id="lockerTitle">My projects</h2>
+  <div id="who"></div>
+  <div id="bodyContent"></div>
+  <div id="notice" role="status" aria-live="polite"></div>
+</dialog>

@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url'
 import {customerId, epoch, events, list, mintBeta, restoreKey, stripe} from './worker.mjs'
 
 // Default ELI Studio prices in US cents. Setup prompts can override these.
-export const amounts = {month:499, year:3900, lifetime:7900}
+export const amounts = {month:1999, year:19900, lifetime:49900}
 const bindings = {month:'ELI_STRIPE_PRICE', year:'ELI_STRIPE_PRICE_YEAR', lifetime:'ELI_STRIPE_PRICE_LIFETIME'}
 const wrangler = 'node_modules/wrangler/bin/wrangler.js'
 const productId = /^prod_[A-Za-z0-9]+$/
@@ -196,9 +196,9 @@ async function setupProducts() {
     prices[plan] = answer ? Number(answer) : cents
     if (prices[plan] < 50) throw new SetupError('Use at least 50 cents.')
   }
-  const trial = await ask('Monthly/yearly trial days per customer (card required), 0 to disable [7]: ') || '7'
+  const trial = await ask('Monthly/yearly trial days per customer (payment method required), 0 to disable [0]: ') || '0'
   if (!/^\d{1,3}$/.test(trial) || Number(trial) > 730) throw new SetupError('Trial days must be 0 to 730.')
-  const site = await ask('Your ELI HTTPS site for lifetime webhooks, or Enter to skip (lifetime requires a webhook): ')
+  const site = await ask('Your ELI HTTPS site for Stripe webhooks, or Enter to keep existing webhook (required for checkout): ')
   const url = site && webhookURL(site)
   console.log('US cents:', prices, 'Trial days:',trial, 'Webhook:', url || 'unchanged')
   if (await ask('Create or reuse Stripe prices and connect eli-v53-studio? Type CONNECT: ') !== 'CONNECT') return
@@ -267,7 +267,8 @@ async function main([command, target, ...extra]) {
   if (command === 'cloud' && !existsSync(new URL('./cloud.mjs',import.meta.url)))
     throw new SetupError('Cloud project setup is not included in this copy. Get the complete release containing cloud.mjs, then run node setup.mjs cloud again.')
   if (!existsSync('public/index.html')) throw new SetupError('Extract the entire Cloudflare package or run npm run build first.')
-  exec(['deploy','--dry-run'])
+  const config = ['--config','wrangler.production.jsonc']
+  exec(['deploy','--dry-run',...config])
   if (!process.env.CLOUDFLARE_API_TOKEN) exec(['login'])
   exec(['whoami'])
   if (command === 'cloud') return (await import('./cloud.mjs')).setupCloud({ask,exec,SetupError})
@@ -282,8 +283,9 @@ async function main([command, target, ...extra]) {
       put('ELI_STRIPE_KEY', key)
       return
     }
-  } else if (await ask('Publish or update eli-v53-studio on the account above? Type DEPLOY to proceed: ') === 'DEPLOY') {
-    exec(['deploy'])
+  } else if (await ask('Publish eli-v53-studio to eliworkstation.com with the private eli-projects bucket on this account? Type DEPLOY to proceed: ') === 'DEPLOY') {
+    exec(['r2','bucket','info','eli-projects'])
+    exec(['deploy',...config])
     return
   }
   console.log('No changes made.')

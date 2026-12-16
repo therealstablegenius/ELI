@@ -168,6 +168,17 @@ export function build(baseDir) {
     }
 
     let html = rawHtml
+    if (rawHtml.includes('<main>') && assetMap.has('assets/launcher.js')) {
+      const sleeve = readFileSync(join(baseDir,'sleeve.html'),'utf8')
+      html = html.replace('<main>',
+        '<link rel="stylesheet" href="assets/landing.css"><link rel="icon" href="assets/eli.svg">'+
+        '<meta name="description" content="Play 16 pads, sample, sequence, record vocals and cut video in ELI V53 Studio.">'+
+        '<meta property="og:title" content="ELI V53 Studio • Howard Rice Media">'+
+        '<meta property="og:image" content="https://eliworkstation.com/assets/eli-cover.webp">'+
+        '<body>'+sleeve+'<main hidden>')
+        .replace('</header>', '<button id="cloudBtn">Cloud</button><button id="coverBtn">Home</button></header>')
+        .replace('</html>', '<script src="assets/launcher.js"></script></body></html>')
+    }
     let rewrittenCount = 0
 
     // Support legacy dynamic panel skin pattern prior to static ASSETS map migration.

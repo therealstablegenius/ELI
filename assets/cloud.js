@@ -2,7 +2,7 @@
 // the dialog, not a reload. Only the local project and its acknowledged base persist.
 (() => {
   'use strict'
-  const api = '/api/projects'
+  function channel(api) {
   let view, job, badgeTimer
   const hex = buffer => Array.from(new Uint8Array(buffer), n => n.toString(16).padStart(2,'0')).join('')
   const size = n => n >= 2**30 ? (n / 2**30).toFixed(2)+' GiB' : (n / 2**20).toFixed(2)+' MiB'
@@ -294,7 +294,7 @@
       .eliCloud .cloudProject .row p{margin-right:auto}
     `)
     const heading = node('div',null,'row'), actions = node('div',null,'row')
-    heading.append(node('h2','Cloud projects'),button('Close',()=>dialog.close()))
+    heading.append(node('h2',host.library?'My free projects':'Cloud projects'),button('Close',()=>dialog.close()))
     panel.save = button('Save to cloud',()=>{
       if (job) return
       job = {host,max:panel.max,controller:new AbortController()}
@@ -304,6 +304,7 @@
     else actions.append(button('Upgrade',()=>{ dialog.close(); host.openPlans() },'on'))
     if (host.customer()) actions.append(button('Refresh',()=>refresh(panel)))
     dialog.replaceChildren(style,heading,node('p','Save beats with audio and open earlier versions on another device. Video originals stay on this device.'))
+    if (host.library) dialog.append(node('p','5 projects · 12 MiB per revision · 3 revisions per project · 60 MiB total'))
     if (!host.entitled()) dialog.append(node('p',host.customer()
       ? 'Studio saves are paused. Open supported projects, download any revision or delete cloud copies. Editing 64 tracks requires Studio.'
       : 'Studio adds cloud storage and version history. Local saves and portable copies stay free.'))
@@ -312,5 +313,13 @@
     showTransfer()
     refresh(panel).catch(e=>{if (view===panel && !job) notify(e.message)})
   }
-  window.ELICloud = {mount,unmount(){ view=null }}
+  return {mount,unmount(){ view=null }}
+  }
+  window.ELICloud = channel('/api/projects')
+  let current
+  window.ELILibraryCloud = id => {
+    if (!/^[a-f0-9]{16}$/.test(id)) throw Error('Open your library first.')
+    if (current?.id !== id) current = {id, client:channel('/api/library/'+id+'/projects')}
+    return current.client
+  }
 })()

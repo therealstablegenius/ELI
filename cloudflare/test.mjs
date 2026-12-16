@@ -12,7 +12,7 @@ const env = {ASSETS:{fetch:() => new Response('static')}}
 const id = 'cus_AbC0zDEF9', email = 'buyer+test@example.org'
 const buyer = {id, email, metadata:{}, livemode:false}, other = {id:'cus_other', email, livemode:false}
 const customers = [buyer, other]
-const charge = {id:'ch_abc', amount:7900, amount_refunded:0, paid:true, disputed:false, refunded:false,
+const charge = {id:'ch_abc', amount:49900, amount_refunded:0, paid:true, disputed:false, refunded:false,
   customer:id, payment_intent:'pi_abc'}
 const sub = (status='active', price='price_month') => ({
   id:'sub_abc', status, items:{data:[{price:{id:price}, current_period_end:23456}]}, cancel_at_period_end:true
@@ -32,7 +32,7 @@ async function mock(url,options) {
   const u = new URL(url), path = u.pathname.slice(4), q = u.searchParams, form = options.body
   assert.equal(u.origin,'https://api.stripe.com')
   assert.equal(options.headers.Authorization,'Bearer test')
-  assert.equal(options.headers['Stripe-Version'],'2025-03-31.basil')
+  assert.equal(options.headers['Stripe-Version'],'2026-11-18.endive')
   assert.equal(options.redirect,'error')
   assert.match(u.pathname,/^\/v1\//)
   assert.equal(options.method,form ? 'POST' : 'GET')
@@ -118,7 +118,7 @@ async function mock(url,options) {
       success_url:origin+'/api/return?session_id={CHECKOUT_SESSION_ID}', cancel_url:origin+'/',
       ...(known ? {customer:id} : payment ? {customer_creation:'always'} : {'subscription_data[trial_period_days]':'7'}),
       ...(!known && !payment ? {payment_method_collection:'always'} : {}),
-      ...(payment || !known ? {'payment_method_types[0]':'card'} : {})})
+      integration_identifier:'eli_studio_bzkthqxw'})
     session = {
       id:'cs_test_abc', status:'complete', customer:id, mode:checkout.mode, payment_status:'paid',
       client_reference_id:checkout.client_reference_id, payment_intent:payment ? {id:'pi_abc',latest_charge:charge} : null,
@@ -322,12 +322,16 @@ console.log('Static assets, free mode, setup, price reuse and optional webhook r
 Object.assign(env,{ELI_STRIPE_PRICE:ids.ELI_STRIPE_PRICE, ELI_STRIPE_KEY:'test'})
 await send('checkout',400,'',{plan:'year'})
 await send('checkout',400,'',{plan:'lifetime'})
-assert.equal((await get('plan')).plans.length,1)
+assert.equal((await get('plan')).plans.length,0)
+await send('checkout',503,'',{plan:'month'})
 Object.assign(env,ids,{ELI_TRIAL_DAYS:'7'})
-assert.equal((await get('plan')).plans.length,2)
-await send('checkout',400,'',{plan:'lifetime'})
+assert.equal((await get('plan')).plans.length,0)
+await send('checkout',503,'',{plan:'lifetime'})
 await send('webhook',404)
 env.ELI_STRIPE_WEBHOOK = 'whsec_fixture'
+assert.equal((await get('plan')).plans.length,2)
+await send('checkout',400,'',{plan:'lifetime'})
+env.ELI_FOUNDER_OPEN = '1'
 env.ELI_TERMS_URL = 'http://example.org'
 assert.equal((await get('plan')).terms_url,null)
 assert.equal((await get('plan')).support_email,null)
@@ -473,10 +477,19 @@ assert.equal(checkout.mode,'subscription')
 console.log('Restore, signout, portal, duplicates, support lookup, past due, cancellation and returning checkout passed')
 
 subs = [{...sub(),cancel_at_period_end:false}]
+const hook = async (status, type='checkout.session.completed', age=0, invalid=false) => {
+  const object = type === 'charge.refunded' ? charge : type === 'charge.dispute.created' ? {charge:charge.id} : session
+  const payload = JSON.stringify({type,data:{object}})
+  const t = Math.floor(Date.now()/1000)-age
+  const mac = createHmac('sha256',env.ELI_STRIPE_WEBHOOK).update(t+'.'+payload).digest('hex')
+  return get('webhook',status,'',payload,{Origin:'','Stripe-Signature':'t='+t+',v1=old,v1='+(invalid?'wrong':mac)})
+}
 const upgrade = cookieOf(await send('checkout',200,token,{plan:'lifetime'}))
 assert.equal(checkout.customer,id)
 assert.equal(checkout.customer_creation,undefined)
 await send(back,303,upgrade)
+assert.equal(subs[0].cancel_at_period_end,false)
+await hook(200)
 assert.equal(subs[0].cancel_at_period_end,true)
 assert.equal((await plan()).plan,'lifetime')
 buyer.metadata = {}
@@ -495,6 +508,9 @@ session.line_items.data[0].price.id = 'price_wrong'
 await send(back,403,lifetimeStart)
 session.line_items.data[0].price.id = 'price_lifetime'
 await send(back,303,lifetimeStart)
+assert.equal(updates,0)
+assert.equal((await plan()).tracks,16)
+await hook(200)
 assert.equal(updates,1)
 assert.deepEqual((await dispatch('/api/pack','GET',token,200)).account,{customer:id,active:true,plan:'lifetime'})
 assert.equal((await plan()).plan,'lifetime')
@@ -502,13 +518,6 @@ assert.equal((await plan()).tracks,64)
 await send('checkout',409,token)
 buyer.metadata = {}
 env.ELI_STRIPE_WEBHOOK = 'whsec_fixture'
-const hook = async (status, type='checkout.session.completed', age=0, invalid=false) => {
-  const object = type === 'charge.refunded' ? charge : type === 'charge.dispute.created' ? {charge:charge.id} : session
-  const payload = JSON.stringify({type,data:{object}})
-  const t = Math.floor(Date.now()/1000)-age
-  const mac = createHmac('sha256',env.ELI_STRIPE_WEBHOOK).update(t+'.'+payload).digest('hex')
-  return get('webhook',status,'',payload,{Origin:'','Stripe-Signature':'t='+t+',v1=old,v1='+(invalid?'wrong':mac)})
-}
 await send('webhook',400)
 await hook(400,undefined,0,true)
 await hook(400,undefined,301)
