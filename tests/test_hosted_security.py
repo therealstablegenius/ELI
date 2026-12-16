@@ -653,11 +653,86 @@ class TestSessionsLimitsAndIsolation(HostedTestBase):
             f"/studio/{team_id}/..%2Fother/load",
             f"/studio/{team_id}/a.b/load",
             f"/studio/{team_id}/assets/../../hosted.py",
+            f"/studio/{team_id}/assets/plugins/../ELI.html",
+            f"/studio/{team_id}/assets/plugins/%2e%2e/ELI.html",
+            f"/studio/{team_id}/assets/unknown.js",
         ):
             r = c.get(bad_path)
             self.assertIn(
                 r.status_code, (400, 403, 404), f"Unexpected {r.status_code} for {bad_path}"
             )
+
+    def test_plugin_assets_allowlist_and_studio_plan_gating(self):
+        c_comm, team_comm, _ = self._register("plug_comm")
+        c_studio, team_studio, _ = self._register("plug_studio")
+        with contextlib.closing(hosted.conn()) as db:
+            with db:
+                db.execute(
+                    "update teams set plan='Studio' where id=?", (team_studio,)
+                )
+        with tempfile.TemporaryDirectory() as tmp_assets:
+            base = Path(tmp_assets)
+            (base / "plugins" / "preview").mkdir(parents=True)
+            (base / "plugins.js").write_text("// plugins")
+            (base / "plugins" / "catalog.json").write_text('{"plugins":[]}')
+            (base / "plugins" / "free.json").write_text('{"plugins":[]}')
+            (base / "plugins" / "studio.json").write_text('{"plugins":["s1"]}')
+            (base / "plugins" / "preview" / "grit-808.bin").write_bytes(b"\x01\x02\x03")
+            (base / "secret.json").write_text('{"secret":true}')
+
+            with mock.patch.object(hosted, "_ASSETS_DIR", base):
+                # Community: catalog, free, plugins.js, preview allowed; studio.json 403
+                r_cat = c_comm.get(f"/studio/{team_comm}/assets/plugins/catalog.json")
+                self.assertEqual(r_cat.status_code, 200)
+                self.assertEqual(r_cat.mimetype, "application/json")
+                r_cat.close()
+                r_free = c_comm.get(f"/studio/{team_comm}/assets/plugins/free.json")
+                self.assertEqual(r_free.status_code, 200)
+                r_free.close()
+                r_js = c_comm.get(f"/studio/{team_comm}/assets/plugins.js")
+                self.assertEqual(r_js.status_code, 200)
+                self.assertEqual(r_js.mimetype, "text/javascript")
+                r_js.close()
+                r_bin = c_comm.get(
+                    f"/studio/{team_comm}/assets/plugins/preview/grit-808.bin"
+                )
+                self.assertEqual(r_bin.status_code, 200)
+                self.assertEqual(r_bin.mimetype, "application/octet-stream")
+                r_bin.close()
+                r_comm_studio = c_comm.get(
+                    f"/studio/{team_comm}/assets/plugins/studio.json"
+                )
+                self.assertEqual(r_comm_studio.status_code, 403)
+                self.assertEqual(
+                    r_comm_studio.get_json(),
+                    {"error": "Studio plugins require a Studio plan", "upgrade": True},
+                )
+                self.assertEqual(
+                    r_comm_studio.headers.get("Cache-Control"), "private, no-store"
+                )
+                # Studio: catalog and studio.json both 200 with no-store
+                r_st_cat = c_studio.get(
+                    f"/studio/{team_studio}/assets/plugins/catalog.json"
+                )
+                self.assertEqual(r_st_cat.status_code, 200)
+                r_st_cat.close()
+                r_st = c_studio.get(f"/studio/{team_studio}/assets/plugins/studio.json")
+                self.assertEqual(r_st.status_code, 200)
+                self.assertEqual(r_st.mimetype, "application/json")
+                self.assertEqual(r_st.headers.get("Cache-Control"), "no-store")
+                r_st.close()
+                # Non-allowlisted file returns 404 even if present on disk
+                self.assertEqual(
+                    c_studio.get(f"/studio/{team_studio}/assets/secret.json").status_code,
+                    404,
+                )
+                # Cross-team studio.json still 403 (membership check first)
+                self.assertEqual(
+                    c_comm.get(
+                        f"/studio/{team_studio}/assets/plugins/studio.json"
+                    ).status_code,
+                    403,
+                )
 
     def test_structured_500_error_includes_context(self):
         c, team_id, _ = self._register("erruser")
@@ -693,7 +768,7 @@ class TestRouteAccessMatrix(HostedTestBase):
         ("/revoke", ("POST",)),
         ("/password", ("POST",)),
         ("/invite/<t>", ("POST",)),
-        ("/studio/<t>/assets/<asset>", ("GET",)),
+        ("/studio/<t>/assets/<path:asset>", ("GET",)),
         ("/studio/<t>/<name>", ("GET",)),
         ("/studio/<t>/<name>/<op>", ("GET", "POST")),
         ("/billing/<t>", ("POST",)),
