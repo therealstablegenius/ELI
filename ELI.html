@@ -1997,14 +1997,27 @@ async function selectVideo(i) {
   render();
   try {
     say("Making proxy…");
-    let r = !local?new Response(await libraryIO(clips[i].key)):await fetch("/proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: projectName, key: clips[i].key }),
-    });
-    if (!r.ok) throw Error(await r.text());
-    if (proxyURL) URL.revokeObjectURL(proxyURL);
-    proxyURL = URL.createObjectURL(await r.blob());
+    // Desktop: stream the proxy with Range requests when the server offers GET /proxy/<project>/<key>.
+    // Otherwise (older server, or the cloud build) fall back to downloading the whole proxy as a blob.
+    let url = "";
+    if (local)
+      try {
+        let u = "/proxy/" + encodeURIComponent(projectName) + "/" + encodeURIComponent(clips[i].key),
+          t = await fetch(u, { headers: { Range: "bytes=0-0" } });
+        if (t.ok && /^video\//.test(t.headers.get("Content-Type") || "")) url = u;
+        await t.body?.cancel();
+      } catch {}
+    if (!url) {
+      let r = !local?new Response(await libraryIO(clips[i].key)):await fetch("/proxy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: projectName, key: clips[i].key }),
+      });
+      if (!r.ok) throw Error(await r.text());
+      url = URL.createObjectURL(await r.blob());
+    }
+    if (proxyURL?.startsWith("blob:")) URL.revokeObjectURL(proxyURL);
+    proxyURL = url;
     if ($("screen")) {
       $("screen").src = proxyURL;
       $("screen").currentTime = clips[i].start;
