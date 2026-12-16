@@ -6,10 +6,12 @@ import subprocess
 import tempfile
 import time
 import unittest
+from fractions import Fraction
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import eli_video_timeline as video
+from core import timebase as clock
 
 
 L = json.loads((Path(__file__).parents[1] / "schema/eli.schema.json").read_text())[
@@ -18,6 +20,52 @@ L = json.loads((Path(__file__).parents[1] / "schema/eli.schema.json").read_text(
 KEY = "a" * 64 + ".mp4"
 MUSIC = "b" * 64 + ".wav"
 CLIP = dict(key=KEY, start=0, duration=1, limit=2)
+
+
+class Timebase(unittest.TestCase):
+    def test_exact_clock(self):
+        for grid in (96, 480):
+            for ticks in (0, 1, 5, 127, 123456789):
+                seconds = clock.ticks_to_seconds(ticks, 94, grid)
+                self.assertEqual(seconds, Fraction(ticks * 60, 94 * grid))
+                self.assertEqual(clock.seconds_to_ticks(seconds, 94, grid), ticks)
+                sample = clock.ticks_to_samples(ticks, 44100, 94, grid)
+                self.assertLess(
+                    clock.samples_to_ticks(sample - 1, 44100, 94, grid), ticks
+                )
+                self.assertGreaterEqual(
+                    clock.samples_to_ticks(sample, 44100, 94, grid), ticks
+                )
+
+    def test_frame_rounding(self):
+        for alias, n in (
+            (23.976, 24),
+            (29.97, 30),
+            (47.952, 48),
+            (59.94, 60),
+            (119.88, 120),
+        ):
+            self.assertEqual(clock.fps_rational(alias), Fraction(n * 1000, 1001))
+            self.assertEqual(
+                clock.fps_rational(n * 1000 / 1001), Fraction(n * 1000, 1001)
+            )
+        self.assertEqual(clock.fps_rational(29.971), Fraction(29971, 1000))
+        self.assertEqual(clock.fps_rational(23.98), Fraction(1199, 50))
+        # Do not double-round an edit point by way of a sample deadline.
+        self.assertEqual(clock.ticks_to_frames(3273, 137, 480, 29.97), 89)
+        sample = clock.ticks_to_samples(3273, 44100, 137, 480)
+        self.assertEqual(clock.samples_to_frames(sample, 44100, 29.97), 90)
+        self.assertEqual(clock.samples_to_frames(800, 48000, 30), 1)
+        self.assertEqual(clock.samples_to_frames(799, 48000, 30), 0)
+        self.assertEqual(clock.seconds_to_frames(0.05, 30), 2)
+        self.assertEqual(clock.frames_to_samples(1, 48000, 29.97), 1602)
+        self.assertEqual(clock.frames_to_samples(1, 48000, 23.976), 2002)
+        for fps in (24, 25, 30, Fraction(30000, 1001), Fraction(24000, 1001)):
+            for n in (1, 17, 90000000):
+                sample = clock.frames_to_samples(n, 44100, fps)
+                self.assertEqual(clock.samples_to_frames(sample, 44100, fps), n)
+        with self.assertRaises(ValueError):
+            clock.frames_to_samples(1, 44100, 30, 0)
 
 
 class Timeline(unittest.TestCase):

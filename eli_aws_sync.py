@@ -1,9 +1,11 @@
-from eli_saas_core import workspace_root
-from eli_saas_core import scope, prefix
+"""Explicit separate-process cloud outbox."""
 
-"""Explicit separate-process cloud outbox. No import from the audio server."""
-
-import argparse, os, uuid, json, hashlib, sqlite3, re
+import argparse, os, uuid, json, random, re, time
+from contextlib import contextmanager
+from eli_saas_core import (
+    workspace_root, scope, cloud_scope, prefix, aws_client, transient, retry_time, MAX_ATTEMPTS,
+    upload_asset, metric, digest,
+)
 from pathlib import Path
 from core.disk_store import atomic, encode
 
@@ -74,7 +76,7 @@ def enqueue(name, service="s3", source=None, settings=None):
     tenant, project = scope(ROOT / name)
     job = uuid.uuid4().hex
     record = dict(
-        name=name, service=service, id=job, tenant_id=tenant, project_id=project
+        name=name, service=service, id=job, op_id=job, tenant_id=tenant, project_id=project
     )
     if service == "batch":
         record["source"] = source
@@ -87,7 +89,19 @@ def enqueue(name, service="s3", source=None, settings=None):
     return job
 
 
-def archive(s3, bucket, root, prefix):
+def archive(s3, bucket, root, prefix, op_id):
+    # A lost receipt must not mutate an already complete backup on replay.
+    try:
+        head = s3.head_object(Bucket=bucket, Key=prefix + "manifest.json")
+        if head.get("Metadata", {}).get("op_id") == op_id:
+            return
+    except Exception as exc:
+        if getattr(exc, "response", {}).get("Error", {}).get("Code") not in {
+            "404", "NoSuchKey", "NotFound"
+        }:
+            raise
+    if not (root / "project.json").is_file():
+        raise ValueError("Missing project")
     entries = []
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root).as_posix()
@@ -100,20 +114,33 @@ def archive(s3, bucket, root, prefix):
             continue
         if not p.resolve().is_relative_to(root.resolve()):
             raise ValueError("External path")
-        with p.open("rb") as f:
-            digest = hashlib.file_digest(f, "sha256").hexdigest()
-            f.seek(0)
-            s3.upload_fileobj(f, bucket, prefix + rel)
-        entries.append({"path": rel, "sha256": digest})
-    s3.put_object(Bucket=bucket, Key=prefix + "manifest.json", Body=encode(entries))
+        groups = {part.lower() for part in p.relative_to(root).parts[:-1]}
+        if (groups & {"proxy", "proxies", "preview", "previews"}
+                or ".proxy." in p.name.lower() or ".preview." in p.name.lower()
+                or p.suffix.lower() == ".mp3"):
+            target = "previews/" + rel
+        elif p.suffix.lower() in {".wav", ".flac"}:
+            target = "masters/" + rel
+        else:
+            target = "project/" + rel
+        expected = p.stem if re.fullmatch("[a-f0-9]{64}", p.stem) else None
+        checksum = upload_asset(s3, bucket, prefix + target, p, expected)
+        entries.append({"path": rel, "object": target, "sha256": checksum})
+    manifest = encode(entries)
+    s3.put_object(Bucket=bucket, Key=prefix + "manifest.json", Body=manifest,
+                  Metadata={"op_id": op_id, "sha256": digest(manifest)})
 
 
-def claim(path):
+def claim(path, clock=time.time):
     """Atomically move a job into working/. Only one worker can win the rename."""
     WORKING.mkdir(parents=True, exist_ok=True)
     target = WORKING / path.name
+    if target.exists():
+        return None
     try:
         os.rename(path, target)
+        now = clock()
+        os.utime(target, (now, now))
     except FileNotFoundError:
         return None
     return target
@@ -124,18 +151,20 @@ def dispatch(j, client, bucket):
         "[a-f0-9]{32}", j.get("id", "")
     ):
         raise ValueError("Bad job")
-    tenant, project = scope(ROOT / j["name"])
-    if tenant == "local" or (j["tenant_id"], j["project_id"]) != (tenant, project):
+    tenant, project = cloud_scope(ROOT / j["name"])
+    if (j["tenant_id"], j["project_id"]) != (tenant, project):
         raise ValueError("Outbox tenant or project mismatch")
     if j["service"] not in SERVICES:
         raise ValueError("Unknown service")
     check_scope(j, bucket)
+    if not bucket:
+        raise OSError("Set ELI_BUCKET")
     base = prefix(tenant, project)
     key = base + "archives/" + j["id"] + "/"
     s = j["service"]
     j["uri"] = "s3://" + bucket + "/" + key
     if s == "s3":
-        archive(client("s3"), bucket, ROOT / j["name"], key)
+        archive(client("s3"), bucket, ROOT / j["name"], key, j["id"])
     elif s == "batch":
         j["remote"] = client("batch").submit_job(
             jobName="ELI-" + j["id"],
@@ -144,7 +173,7 @@ def dispatch(j, client, bucket):
             parameters={"project": j["source"]},
         )["jobId"]
     elif s == "events":
-        if client("events").put_events(
+        response = client("events").put_events(
             Entries=[
                 dict(
                     Source="eli.studio",
@@ -152,7 +181,11 @@ def dispatch(j, client, bucket):
                     Detail=json.dumps(j),
                 )
             ]
-        )["FailedEntryCount"]:
+        )
+        if response["FailedEntryCount"]:
+            code = response.get("Entries", [{}])[0].get("ErrorCode")
+            if code in ("InternalFailure", "ThrottlingException"):
+                raise OSError(code)
             raise RuntimeError("Event rejected")
     elif s == "dynamo":
         client("dynamodb").put_item(
@@ -175,72 +208,241 @@ def dispatch(j, client, bucket):
     return j
 
 
+STALE_SECONDS = 30
+TOKEN_WINDOW = 55
+
+
+@contextmanager
+def worker_lock():
+    """One dispatcher per workspace. OS releases the lock on exit or crash."""
+    OUTBOX.mkdir(parents=True, exist_ok=True)
+    with (OUTBOX / ".worker.lock").open("a+b") as f:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            yield False
+        else:
+            yield True
+
+
+def read_job(path):
+    raw = path.read_bytes()
+    try:
+        job = json.loads(raw)
+        if isinstance(job, dict):
+            encode(job)
+            return job
+    except (ValueError, RecursionError):
+        pass
+    return {"raw": raw.decode("utf-8", "replace")}
+
+
+def move(path, dest, job):
+    """Rewrite in place, then atomically publish to the destination queue."""
+    dest.mkdir(parents=True, exist_ok=True)
+    target = dest / path.name
+    if target.exists():
+        raise FileExistsError(target)
+    atomic(path, encode(job))
+    path.rename(target)
+
+
+def stale(path, now):
+    return now - path.stat().st_mtime >= STALE_SECONDS
+
+
+def status(clock=time.time):
+    result = dict(queued=0, working=0, failed=0, stale=[], next_attempt={})
+    for folder, key in ((OUTBOX, "queued"), (WORKING, "working"), (FAILED, "failed")):
+        for path in sorted(folder.glob("*.json")):
+            try:
+                if folder == WORKING and stale(path, clock()):
+                    result["stale"].append(path.stem)
+                if folder == OUTBOX:
+                    due = read_job(path).get("next_attempt")
+                    if due:
+                        result["next_attempt"][path.stem] = due
+                result[key] += 1
+            except FileNotFoundError:
+                continue
+    return result
+
+
+def retry(job_id, *, working=False, clock=time.time):
+    if not re.fullmatch("[a-f0-9]{32}", job_id):
+        raise ValueError("Bad job ID")
+    with worker_lock() as acquired:
+        if not acquired:
+            raise ValueError("Worker busy")
+        path = (WORKING if working else FAILED) / (job_id + ".json")
+        if working and not stale(path, clock()):
+            raise ValueError("Job is not stale")
+        if (ROOT / "receipts" / path.name).exists():
+            raise ValueError("Job already has a receipt")
+        job = read_job(path)
+        job.setdefault("op_id", job.get("id"))
+        for key in ("attempts", "next_attempt", "error", "last_error", "started"):
+            job.pop(key, None)
+        move(path, OUTBOX, job)
+
+
+def recover(clock):
+    recovered = 0
+    for path in sorted(WORKING.glob("*.json")):
+        now = clock()
+        if not stale(path, now):
+            continue
+        if (ROOT / "receipts" / path.name).exists():
+            path.unlink()
+            continue
+        job = read_job(path)
+        if "error" in job:
+            move(path, FAILED, job)
+            continue
+        # MediaConvert only de-duplicates tokens for one minute.
+        started = job.get("started")
+        token_valid = (job.get("service") == "mediaconvert"
+                       and type(started) in (float, int)
+                       and 0 <= now - started < TOKEN_WINDOW)
+        if job.get("service") == "s3" or token_valid:
+            move(path, OUTBOX, job)
+            recovered += 1
+    return recovered
+
+
 def run(client=None):
     return process(client)[0]
 
 
-def process(client=None):
-    """Return (summary, failed_count)."""
+def process(client=None, *, clock=time.time, jitter=random.random):
+    """Return (summary, failed_count), including attempts scheduled for retry."""
     if os.getenv("ELI_AWS") != "1":
         return "Local only • queue unchanged", 0
-    if client is None:
-        import boto3
-        from botocore.config import Config
+    with worker_lock() as acquired:
+        if not acquired:
+            return "Worker busy • queue unchanged", 0
+        return _process(client or aws_client, clock, jitter)
 
-        cfg = Config(connect_timeout=4, read_timeout=60, retries={"max_attempts": 2})
-        client = lambda service: boto3.client(service, config=cfg)
-    bucket = os.environ["ELI_BUCKET"]
-    done, failed = 0, 0
-    stuck = sorted(WORKING.glob("*.json")) if WORKING.is_dir() else []
+
+def _process(client, clock, jitter):
+    bucket = os.environ.get("ELI_BUCKET")
+    done = failed = delayed = 0
+    recovered = recover(clock)
     for path in sorted(OUTBOX.glob("*.json")):
-        working = claim(path)
-        if working is None:
-            continue  # another worker claimed it
-        try:
-            j = dispatch(json.loads(working.read_bytes()), client, bucket)
-        except Exception as e:
-            failed += 1
-            try:
-                record = json.loads(working.read_bytes())
-            except Exception:
-                record = {"raw": working.read_bytes().decode("utf-8", "replace")}
-            record["error"] = type(e).__name__ + ": " + str(e)
-            atomic(FAILED / working.name, encode(record))
-            working.unlink()
+        job = read_job(path)
+        due = job.get("next_attempt", 0)
+        attempts = job.get("attempts", 0)
+        valid = (type(due) in (float, int) and due >= 0
+                 and type(attempts) is int and 0 <= attempts < MAX_ATTEMPTS
+                 and job.get("id") == path.stem and job.get("op_id", path.stem) == path.stem)
+        if valid and due > clock():
             continue
-        atomic(ROOT / "receipts" / working.name, encode(j))
+        working = claim(path, clock)
+        if working is None:
+            continue
+        started_at = time.monotonic()
+        job.setdefault("op_id", path.stem)
+        key = job.get("tenant_id"), job.get("project_id")
+        try:
+            if not valid:
+                attempts = 0
+                raise ValueError("Bad job metadata")
+            def prepare(service):
+                # Keep SDK startup (including a missing SDK) outside the token window.
+                provider = client(service)
+                if service != "mediaconvert":
+                    return provider
+                started = job.setdefault("started", clock())
+                if not 0 <= clock() - started < TOKEN_WINDOW:
+                    raise ValueError("Token window expired; check AWS before retry")
+                atomic(working, encode(job))
+                now = clock()
+                os.utime(working, (now, now))
+                return provider
+
+            payload = {k: v for k, v in job.items() if k not in
+                       {"attempts", "next_attempt", "last_error", "error", "started"}}
+            receipt = dispatch(payload, prepare, bucket)
+        except Exception as exc:
+            metric("job_failure", key, None, path.stem, error_type=type(exc).__name__,
+                   latency_ms=round(1000 * (time.monotonic() - started_at)))
+            failed += 1
+            job["attempts"] = attempts + 1
+            job["last_error"] = (type(exc).__name__ + ": " + str(exc))[:500]
+            if transient(exc) and job["attempts"] < MAX_ATTEMPTS:
+                job["next_attempt"] = retry_time(job["attempts"], clock, jitter)
+                move(working, OUTBOX, job)
+                delayed += 1
+            else:
+                job.pop("next_attempt", None)
+                job["error"] = job["last_error"]
+                move(working, FAILED, job)
+            continue
+        atomic(ROOT / "receipts" / working.name, encode(receipt))
         working.unlink()
         done += 1
-    summary = f"Outbox processed • {done} sent • {failed} failed"
-    if failed:
+        metric("job_success", key, None, path.stem,
+               latency_ms=round(1000 * (time.monotonic() - started_at)))
+    summary = f"Outbox processed • {done} sent • {failed} failed • {delayed} scheduled for retry"
+    if failed > delayed:
         summary += " • see outbox/failed"
-    if stuck:
-        summary += (
-            f" • {len(stuck)} in outbox/working (another worker or an interrupted run); check AWS before"
-            " moving them back to outbox"
-        )
+    if recovered:
+        summary += f" • {recovered} stale recovered"
+    remaining = status(clock)
+    metric("job_outbox", (os.getenv("ELI_TENANT", "local"), None), None, None,
+           outbox_depth=remaining["queued"], working=remaining["working"], failed=remaining["failed"])
+    if remaining["working"]:
+        summary += f' • {remaining["working"]} in outbox/working; check AWS before requeue'
+    if remaining["stale"]:
+        summary += " • stale: " + ", ".join(remaining["stale"])
     return summary, failed
 
 
-if __name__ == "__main__":
-    import sys
-
-    if sys.argv[1:] == ["run"]:
-        result, failures = process()
-        print(result)
-        sys.exit(1 if failures else 0)
-    elif len(sys.argv) > 2 and sys.argv[1] == "queue":
-        name = sys.argv[2]
-        service = sys.argv[3] if len(sys.argv) > 3 else "s3"
-        args = {}
-        if service in ("batch", "mediaconvert") and len(sys.argv) < 5:
-            sys.exit(service + " needs an argument")
-        if service == "batch":
-            args["source"] = sys.argv[4]
-        if service == "mediaconvert":
-            args["settings"] = json.loads(Path(sys.argv[4]).read_bytes())
-        print(enqueue(name, service, **args))
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status")
+    for cmd in ("retry", "requeue"):
+        commands.add_parser(cmd).add_argument("job_id")
+    commands.add_parser("run").add_argument("--watch", type=int, metavar="SECONDS")
+    queue = commands.add_parser("queue")
+    queue.add_argument("name")
+    queue.add_argument("service", nargs="?", choices=SERVICES, default="s3")
+    queue.add_argument("argument", nargs="?")
+    args = parser.parse_args(argv)
+    if args.command == "status":
+        print(json.dumps(status(), indent=2))
+    elif args.command in ("retry", "requeue"):
+        try:
+            retry(args.job_id, working=args.command == "requeue")
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print("Queued", args.job_id)
+    elif args.command == "queue":
+        if args.service in ("batch", "mediaconvert") and not args.argument:
+            parser.error(args.service + " needs an argument")
+        settings = json.loads(Path(args.argument).read_bytes()) if args.service == "mediaconvert" else None
+        print(enqueue(args.name, args.service, args.argument, settings))
     else:
-        print(
-            "queue PROJECT [s3|batch URI|events|dynamo|lambda|mediaconvert SETTINGS.json] or run"
-        )
+        if args.watch is not None and args.watch < 1:
+            parser.error("--watch requires a positive number of seconds")
+        while True:
+            result, failures = process()
+            print(result, flush=True)
+            if not args.watch:
+                return int(bool(failures))
+            time.sleep(args.watch)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

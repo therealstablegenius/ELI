@@ -26,18 +26,8 @@ jobs:
           node-version-file: cloudflare/.node-version
           cache: npm
           cache-dependency-path: cloudflare/package-lock.json
-      - name: Python syntax
-        run: python -m compileall -q .
-      - name: Python unit tests
-        run: PYTHONPATH=. python -m unittest tests/test_ledger.py tests/test_aws_sync.py
-      - name: Sequencer clock
-        run: node tests/clock.cjs
-      - name: Worker tests and Wrangler dry run
-        working-directory: cloudflare
-        run: |
-          npm ci
-          npm test
-          npm run check
+      - name: Fast gate (syntax, unit tests, clock, Worker tests, Wrangler dry run)
+        run: bash tests/fast.sh
 
   deploy:
     # Publishes to workers.dev only from main, and only once the Cloudflare secrets exist.
