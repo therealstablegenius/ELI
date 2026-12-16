@@ -342,6 +342,13 @@ with sync_playwright() as pw:
     t.wait_for_function("document.querySelector('[data-badge=beta]')?.textContent==='Beta ended'")
     t.evaluate("openPlans()"); txt = t.inner_text("#plans")
     assert "beta access ended on Jan 1, 2027" in txt and "CHOOSE HOW TO PAY" in txt and "Have a beta code?" in txt, txt
+    assert "Download your projects first" in txt and t.evaluate("eliHost.cloud() && eliHost.plan().plan==='beta'")
+    c.close()
+    # A beta link while beta is active never re-claims (each claim starts a fresh space).
+    c, t = new(); calls = []; mock(t, BETA_SESSION, calls); ready(t, BASE + "index.html?beta=" + CODE)
+    t.wait_for_function("allow64===true"); t.wait_for_timeout(200)
+    assert ("POST", "beta", {"code": CODE}) not in calls and not any(x[1] == "beta" for x in calls), calls
+    assert t.evaluate("location.search===''") and "already active" in t.inner_text("#msg")
     c.close()
     # Sign out clears beta.
     c, t = new(); calls = []; st = mock(t, BETA_SESSION, calls); ready(t)

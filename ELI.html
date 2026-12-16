@@ -2763,7 +2763,9 @@ async function entitlement(){
  let u=new URL(location.href),welcome=u.searchParams.get('studio')==='welcome',code=(u.searchParams.get('beta')||'').trim()
  if(welcome||u.searchParams.has('beta')){u.searchParams.delete('studio');u.searchParams.delete('beta');window.history.replaceState(window.history.state,'',u.pathname+u.search+u.hash)}
  try{const res=await fetch('/api/plan',{cache:'no-store'});if(!res.ok)throw Error();studioApply(await res.json())}catch{studioApply(null)}
- if(code)await betaCode(code,true)
+ // Each claim starts a fresh cloud space, so a link never re-claims over an active beta or a paid plan.
+ if(code&&(studioBetaOn(studioPlan)||studioPaid(studioPlan)&&studioPlan.active)){say(studioPaid(studioPlan)?'Studio is already active in this browser • beta link ignored':'Beta access is already active in this browser');if(studioPlan&&welcome)openPlans('welcome')}
+ else if(code)await betaCode(code,true)
  else if(studioPlan&&welcome)openPlans('welcome')
 }
 async function betaCode(code,fromLink=false){
@@ -2873,7 +2875,8 @@ function studioBetaForm(){
  let input=studioEl('input',{id:'betaCode',type:'text',autocomplete:'off',autocapitalize:'characters',spellcheck:'false',placeholder:'ELIB-…',maxlength:'200'})
  return studioEl('form',{class:'restore beta',onsubmit:e=>{e.preventDefault();betaCode(input.value)}},
   studioEl('label',{for:'betaCode'},'Have a beta code?'),
-  studioEl('div',{class:'row'},input,studioEl('button',{type:'submit'},'Use code')))
+  studioEl('div',{class:'row'},input,studioEl('button',{type:'submit'},'Use code')),
+  studioPlan?.plan==='beta'?studioEl('p',{},'A new code starts a fresh space. Download your projects first.'):null)
 }
 function studioBillingAction(){
  if(!$('studioNote')||$('studioAction'))return
