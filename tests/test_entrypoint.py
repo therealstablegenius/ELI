@@ -32,9 +32,13 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _run_cli(args: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+def _run_cli(
+    args: list[str], env: dict[str, str] | None = None, unset: tuple[str, ...] = ()
+) -> subprocess.CompletedProcess:
     full_env = os.environ.copy()
     full_env["PYTHONPATH"] = str(REPO_ROOT)
+    for name in unset:
+        full_env.pop(name, None)
     if env:
         full_env.update(env)
     return subprocess.run(
@@ -299,7 +303,8 @@ class TestEntrypointCLI(unittest.TestCase):
                 "AWS_SECRET_ACCESS_KEY": "aws_secret_never_show",
                 "GITHUB_TOKEN": "ghp_never_show_this",
             }
-            proc = _run_cli(["main.py", "--print-config"], env=env)
+            # The developer's own shell may hold AWS keys; this test expects them absent.
+            proc = _run_cli(["main.py", "--print-config"], env=env, unset=("AWS_ACCESS_KEY_ID",))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             combined = proc.stdout + proc.stderr
             for secret_val in (

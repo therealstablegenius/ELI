@@ -105,11 +105,10 @@ class Station(BaseHTTPRequestHandler):
             )
         if self.path != "/" or self.headers.get("Host") != HOST:
             return self.send_error(404)
-        self.reply(
-            Path(__file__).with_name("ELI.html").read_bytes(),
-            200,
-            "text/html; charset=utf-8",
-        )
+        # Mark the page as served by the desktop server, whatever port it runs on.
+        page = Path(__file__).with_name("ELI.html").read_bytes()
+        page = page.replace(b"<meta charset=utf-8>", b"<meta charset=utf-8><meta name=eli-local content=1>", 1)
+        self.reply(page, 200, "text/html; charset=utf-8")
 
     def do_POST(self):
         if (

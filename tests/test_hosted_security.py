@@ -650,6 +650,7 @@ class TestRouteAccessMatrix(HostedTestBase):
         ("/studio/<t>/<name>/<op>", ("GET", "POST")),
         ("/billing/<t>", ("POST",)),
         ("/webhook", ("POST",)),
+        ("/video", ("GET",)),
     }
 
     def test_every_route_enumerated_and_access_checked(self):
@@ -689,6 +690,8 @@ class TestRouteAccessMatrix(HostedTestBase):
             c_anon.get(f"/studio/{team_a}/assets/fflate.js").status_code, 401
         )
         self.assertEqual(c_anon.get(f"/studio/{team_a}/Beat1").status_code, 401)
+        self.assertEqual(c_anon.get("/video").status_code, 401)
+        self.assertEqual(c_member.get("/video").status_code, 200)
         self.assertEqual(c_anon.get(f"/studio/{team_a}/Beat1/load").status_code, 401)
         self.assertEqual(
             c_anon.post(

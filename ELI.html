@@ -95,7 +95,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input
 <button id=rec onclick="arm(!armed)" title="Overdub on/off">◎ Overdub</button>
 <button id=clickBtn onclick="toggleClick()" title="Metronome">Click</button>
 <button id=countBtn onclick="toggleCountIn()" title="One-bar count-in before Rec / Play Start">Count-in</button>
-</div><button id=demoBtn class=red onclick="startProduction()">■ Stop demo • Start producing</button><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button><button onclick="switchTo(14)">Manual</button><button onclick="switchTo(15)">AWS</button><button onclick="window.open(location.pathname.replace(/[^/]*$/,'')+'video','_blank','noopener')" title="ELI Video digital-twin grading console (new tab — your session stays put)">Video Console</button><button id=wakeBtn onclick="toggleWake()" title="Keep the screen on while the studio is open">Screen on</button></header>
+</div><button id=demoBtn class=red onclick="startProduction()">■ Stop demo • Start producing</button><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button><button onclick="switchTo(14)">Manual</button><button onclick="switchTo(15)">AWS</button><button onclick="window.open('/video','_blank','noopener')" title="ELI Video digital-twin grading console (new tab — your session stays put)">Video Console</button><button id=wakeBtn onclick="toggleWake()" title="Keep the screen on while the studio is open">Screen on</button></header>
 <nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=plugrack hidden></div><div id=blue>
 <h3>BLUEBACK　/　VISION MIXER</h3>
 <div id=monitors><div class=feeds><span id=pvlabel>PVW • LOCAL</span><video playsinline muted id=pv></video></div><div class=feeds><span id=pglabel>PGM • LOCAL</span><video playsinline muted id=pg></video></div></div>
@@ -2791,7 +2791,7 @@ let bank = 0,
   songOn = false,
   sensitivity = 15,
   gap = 80,
-  local = location.origin === "http://127.0.0.1:8753",
+  local = !!document.querySelector("meta[name=eli-local]") || location.origin === "http://127.0.0.1:8753",
   revision = 0,
   dirty = false;
 function changeBank(x) {
