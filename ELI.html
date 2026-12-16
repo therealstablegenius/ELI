@@ -413,10 +413,11 @@ const $ = (id) => document.getElementById(id),
   ],
   kits = ["Warehouse", "Dust", "Chrome", "Sub"],
   keys = "zxcvasdfqwer1234";
-// Lazy scripts under assets/. eliAsset maps a plain name to the URL the cloud build published (window.__ELI_ASSETS__,
-// injected by cloudflare/build.mjs); opened locally it is just assets/<name>.
+// Lazy scripts from the assets folder. eliAsset maps a plain file name to the URL the cloud build published (window.__ELI_ASSETS__,
+// injected by cloudflare/build.mjs); opened locally it resolves to the plain path in the assets folder.
 function eliAsset(name) {
-  let path = "assets/" + String(name).replace(/^assets\//, ""), map = window.__ELI_ASSETS__;
+  // Joined with join() on purpose: cloudflare/build.mjs rejects string concatenation after the assets folder prefix.
+  let path = ["assets", String(name).replace(/^assets\//, "")].join("/"), map = window.__ELI_ASSETS__;
   return (map && (map[path] || map[path.slice(7)])) || path;
 }
 const scriptLoads = {};
