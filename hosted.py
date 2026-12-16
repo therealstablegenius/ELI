@@ -36,7 +36,8 @@ SMALL_BODY_LIMIT = 64 * 1024
 WEBHOOK_BODY_LIMIT = 1024 * 1024
 DEFAULT_TEAM_QUOTA_BYTES = 512 * 1024 * 1024
 DEFAULT_TEAM_MAX_CONCURRENT = 2
-DEFAULT_TEAM_MAX_QUEUED = 4
+DEFAULT_TEAM_MAX_QUEUED = 0
+DEFAULT_GLOBAL_MAX_INFLIGHT = 3
 DEFAULT_TEAM_QUEUE_TIMEOUT = 15
 _DUMMY_HASH = generate_password_hash(secrets.token_hex(32))
 _WARNED_UNTRUSTED_XFF = False
@@ -69,32 +70,39 @@ def _team_storage_bytes(team_dir):
 class _TeamComputeLimiter:
     def __init__(self):
         self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
         self._teams = {}
+        self._global_active = 0
 
-    def acquire(self, team_id, max_concurrent, max_queued, timeout):
+    def acquire(
+        self, team_id, max_concurrent, max_queued, timeout, max_global=DEFAULT_GLOBAL_MAX_INFLIGHT
+    ):
         with self._lock:
             state = self._teams.get(team_id)
             if state is None:
-                state = {
-                    "active": 0,
-                    "queued": 0,
-                    "cond": threading.Condition(self._lock),
-                }
+                state = {"active": 0, "queued": 0}
                 self._teams[team_id] = state
-            if state["active"] < max_concurrent:
+            if state["active"] < max_concurrent and self._global_active < max_global:
                 state["active"] += 1
+                self._global_active += 1
                 return "acquired"
             if state["queued"] >= max_queued:
+                if state["active"] == 0 and state["queued"] == 0:
+                    self._teams.pop(team_id, None)
                 return "rejected"
             state["queued"] += 1
             deadline = time.monotonic() + timeout
             try:
-                while state["active"] >= max_concurrent:
+                while (
+                    state["active"] >= max_concurrent
+                    or self._global_active >= max_global
+                ):
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         return "timeout"
-                    state["cond"].wait(remaining)
+                    self._cond.wait(remaining)
                 state["active"] += 1
+                self._global_active += 1
                 return "acquired"
             finally:
                 state["queued"] -= 1
@@ -107,10 +115,10 @@ class _TeamComputeLimiter:
             if state is None:
                 return
             state["active"] = max(0, state["active"] - 1)
-            if state["queued"] > 0:
-                state["cond"].notify()
-            elif state["active"] == 0:
+            self._global_active = max(0, self._global_active - 1)
+            if state["active"] == 0 and state["queued"] == 0:
                 self._teams.pop(team_id, None)
+            self._cond.notify_all()
 
 
 _team_limiter = _TeamComputeLimiter()
@@ -615,10 +623,15 @@ def project(t, name, op):
         "ELI_TEAM_MAX_CONCURRENT", DEFAULT_TEAM_MAX_CONCURRENT, minimum=1
     )
     max_queued = _env_int("ELI_TEAM_MAX_QUEUED", DEFAULT_TEAM_MAX_QUEUED, minimum=0)
+    max_global = _env_int(
+        "ELI_GLOBAL_MAX_INFLIGHT", DEFAULT_GLOBAL_MAX_INFLIGHT, minimum=1
+    )
     queue_timeout = _env_int(
         "ELI_TEAM_QUEUE_TIMEOUT", DEFAULT_TEAM_QUEUE_TIMEOUT, minimum=1
     )
-    slot = _team_limiter.acquire(t, max_concurrent, max_queued, queue_timeout)
+    slot = _team_limiter.acquire(
+        t, max_concurrent, max_queued, queue_timeout, max_global=max_global
+    )
     if slot != "acquired":
         msg = (
             "Team compute queue timed out"
