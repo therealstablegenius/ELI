@@ -381,16 +381,20 @@ function betaAccount(env,tenant,expiration,readOnly=false) {
   return {customer:'beta_' + tenant, plan:'beta', beta:true, active, expires}
 }
 
-async function redeem(env,code) {
+async function redeem(env,code,read) {
   if (typeof code !== 'string' || code.length > 200) return null
   const match = /^ELIB([A-Z2-7]{12})([A-F0-9]{24})$/.exec(code.replace(/[-\s]/g,'').toUpperCase())
   if (!match || !equal(match[2],await betaMac(env.ELI_LICENSE_SECRET,match[1]))) return null
   const data = decode32(match[1])
   const id = hex(data.slice(0,5)).toUpperCase()
-  // The invitation identifies a revocation group, not a project library.
-  // Each successful claim gets an independent 128-bit tenant suffix.
+  // Preserve a matching signed browser's library, never its old expiry.
+  // Other browsers get a fresh private space, even with the same invitation.
+  const expires = (data[5]*256 + data[6])*86400
+  const existing = await readBeta(env,read)
+  if (existing?.customer.startsWith('beta_' + id + '_'))
+    return betaAccount(env,existing.customer.slice(5),expires)
   const claim = hex(crypto.getRandomValues(new Uint8Array(16))).toUpperCase()
-  return betaAccount(env,id + '_' + claim,(data[5]*256 + data[6])*86400)
+  return betaAccount(env,id + '_' + claim,expires)
 }
 
 // Access expires with the code. A differently signed reader cookie preserves
@@ -486,7 +490,7 @@ export default {
       if (claiming || extension || (path === '/api/plan' && req.method === 'GET')) {
         if (claiming && !betaEnabled(env)) return json({},404)
         if (claiming && !post) return json({},405)
-        const beta = claiming ? await redeem(env,(await body(req))?.code) : await readBeta(env,read)
+        const beta = claiming ? await redeem(env,(await body(req))?.code,read) : await readBeta(env,read)
         if (claiming && !beta?.active) return error('This beta code is invalid, expired or revoked',403)
         if (!ready && !beta && !betaEnabled(env)) {
           return extension ? disabled() : json({tracks:16,ready:false})
