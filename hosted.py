@@ -527,6 +527,13 @@ def asset(t, asset):
     return send_from_directory(Path(__file__).parent / "assets", asset)
 
 
+@app.get("/studio/<t>/video")
+def video_console(t):
+    g.error_context = {"team": t}
+    team(t)
+    return Path(__file__).with_name("video.html").read_text()
+
+
 @app.get("/studio/<t>/<name>")
 def studio(t, name):
     g.error_context = {"team": t, "project": name}

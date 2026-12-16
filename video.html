@@ -6,9 +6,6 @@
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
 <title>ELI Video</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg:#050607; --panel:#0b0d0f; --panel2:#101317; --line:#232a30; --line2:#333c44;
@@ -20,7 +17,7 @@
   html{background:var(--bg)}
   body{margin:0;background:
       radial-gradient(1100px 500px at 50% -10%,#10161b 0%,transparent 60%),var(--bg);
-    color:var(--ink);font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;
+    color:var(--ink);font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
     font-size:14px;line-height:1.5;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
   button,select,input{font-family:inherit}
   button{cursor:pointer}
@@ -411,6 +408,7 @@
         <button class="key" id="exLut">EXPORT .CUBE<small>33-point 3D LUT of this grade</small></button>
         <button class="key" id="exEdl">EXPORT EDL<small>in / out / cuts · CMX-style</small></button>
         <button class="key" id="exProj">PROJECT JSON<small>grade + edits + AWS pipeline</small></button>
+        <button class="key" id="exAws">AWS MANIFEST<small>job manifest · JSON</small></button>
       </div>
       <p class="note" style="margin:12px 0 0" id="gradeSummary"></p>
     </div>
@@ -526,9 +524,11 @@ var imgEl=null;
 
 /* ============ command bus ============ */
 var busLines=[];
-function tc(t){t=Math.max(0,t||0);var f=S.fps,fr=Math.floor((t%1)*f),s=Math.floor(t);
+function tcF(frames){var f=Math.round(S.fps);frames=Math.max(0,Math.round(frames));
   function p(n){return String(n).padStart(2,"0")}
+  var fr=frames%f,s=Math.floor(frames/f);
   return p(Math.floor(s/3600))+":"+p(Math.floor(s/60)%60)+":"+p(s%60)+":"+p(fr)}
+function tc(t){return tcF(Math.round(Math.max(0,t||0)*S.fps))}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function emit(cmd,val,amber){
@@ -713,7 +713,7 @@ function setTime(t){
 function setPlaying(on,rate){
   S.playing=on;if(rate!=null)S.rate=rate;if(!on)S.rate=1;
   if(S.source==="video"){
-    if(on&&S.rate>0){video.playbackRate=clamp(S.rate,.1,4);video.play().catch(function(){})}
+    if(on&&S.rate>0){video.playbackRate=clamp(S.rate,.1,4);video.play().catch(function(){S.playing=false;paintTC();toast("Playback was blocked — tap Play again")})}
     else video.pause();
   }
   $("tPlay").textContent=on?"■":"▶";$("tPlay").classList.toggle("on",on);
@@ -793,12 +793,17 @@ function setSource(kind,label){
 $("srcRef").onclick=function(){setSource("ref","INTERNAL REFERENCE SCENE");emit("SOURCE_SELECT","REF_SCENE")};
 $("srcChart").onclick=function(){setSource("chart","COLOR CHART · BARS / SKIN / RAMP");emit("SOURCE_SELECT","COLOR_CHART")};
 $("loadBtn").onclick=function(){$("fileIn").click()};
+var curURL=null;
 $("fileIn").onchange=function(e){
-  var f=e.target.files[0];if(!f)return;
-  S.fileName=f.name;var url=URL.createObjectURL(f);
+  var f=e.target.files[0];e.target.value="";if(!f)return;
+  if(curURL)URL.revokeObjectURL(curURL);
+  if(imgEl){imgEl.removeAttribute("src");imgEl=null}
+  video.removeAttribute("src");video.load();
+  S.fileName=f.name;var url=URL.createObjectURL(f);curURL=url;
   if(f.type.indexOf("image")===0){
     imgEl=new Image();imgEl.onload=function(){setSource("image","LOCAL STILL · "+f.name.toUpperCase());
       emit("MEDIA_LOAD",f.name);toast("Still loaded — grade it, then export the .cube")};
+    imgEl.onerror=function(){toast("That image could not be read. Try a JPG or PNG.")};
     imgEl.src=url;return;
   }
   video.src=url;
@@ -852,7 +857,7 @@ function initAudio(){
     makeup.connect(lim);lim.connect(an);an.connect(AC.destination);
     nodes={lo:lo,mid:mid,hi:hi,comp:comp,makeup:makeup,lim:lim,an:an};
     applyAudio();emit("AUDIO_CHAIN","EQ → DYNAMICS → LIMITER");
-  }catch(e){AC=null}
+  }catch(e){AC=null;nodes=null;toast("Audio chain could not start — meters offline for this clip")}
 }
 function applyAudio(){
   if(!nodes)return;
@@ -886,7 +891,7 @@ $("scopeTabs").addEventListener("click",function(e){
 });
 function scopeGrid(W,H){
   scx.fillStyle="#020304";scx.fillRect(0,0,W,H);
-  scx.strokeStyle="#16202a";scx.lineWidth=1;scx.fillStyle="#43505a";scx.font="10px JetBrains Mono";
+  scx.strokeStyle="#16202a";scx.lineWidth=1;scx.fillStyle="#43505a";scx.font="10px ui-monospace,monospace";
   for(var i=0;i<=4;i++){var y=H-14-(H-28)*i/4;scx.beginPath();scx.moveTo(30,y);scx.lineTo(W-6,y);scx.stroke();
     scx.fillText(String(i*25),6,y+3)}
 }
@@ -902,7 +907,7 @@ function paintScope(){
     [.33,.66,1].forEach(function(f){scx.beginPath();scx.arc(cx,cy,R*f,0,7);scx.stroke()});
     scx.beginPath();scx.moveTo(cx-R,cy);scx.lineTo(cx+R,cy);scx.moveTo(cx,cy-R);scx.lineTo(cx,cy+R);scx.stroke();
     var targets=[["R",255,0,0],["Mg",255,0,255],["B",0,0,255],["Cy",0,255,255],["G",0,255,0],["Yl",255,255,0]];
-    scx.font="10px JetBrains Mono";
+    scx.font="10px ui-monospace,monospace";
     targets.forEach(function(tg){
       var Y=.299*tg[1]+.587*tg[2]+.114*tg[3],U=(tg[3]-Y)/255,V=(tg[1]-Y)/255;
       var px=cx+U*R*1.35,py=cy-V*R*1.35;
@@ -940,7 +945,7 @@ function paintScope(){
       scx.fillRect(32+x/192*plotW,base-L/255*plotH,1.8,1.8);
     }
   }
-  if(parade){scx.fillStyle="#5b6a76";scx.font="10px JetBrains Mono";
+  if(parade){scx.fillStyle="#5b6a76";scx.font="10px ui-monospace,monospace";
     ["R","G","B"].forEach(function(n,i2){scx.fillText(n,36+i2*plotW/3,12)})}
 }
 
@@ -1366,7 +1371,7 @@ function transform(c){ /* JS mirror of the shader's color math (spatial film eff
   var sat=P.saturation+P.vibrance*(1-clamp(Math.max.apply(null,c)-Math.min.apply(null,c),0,1));
   c=c.map(function(v){return l+(v-l)*sat});
   if(P.hue){
-    var a=P.hue*Math.PI,co=Math.cos(a),si=Math.sin(a);
+    var a=P.hue*Math.PI,co=Math.cos(a),si=-Math.sin(a); /* sign matches shader hueRot */
     var A=.299+.701*co+.168*si,B=.587-.587*co+.330*si,C=.114-.114*co-.497*si,
         D=.299-.299*co-.328*si,E=.587+.413*co+.035*si,F=.114-.114*co+.292*si,
         G=.299-.3*co+1.25*si,H=.587-.588*co-1.05*si,I=.114+.886*co-.203*si;
@@ -1401,11 +1406,12 @@ $("exStill").onclick=function(){
 $("exEdl").onclick=function(){
   var pts=[S.inP||0].concat(S.cuts.filter(function(c){return c>(S.inP||0)&&c<(S.outP||duration())}))
     .concat([S.outP||duration()]);
+  pts=pts.map(function(t){return Math.round(t*S.fps)});
   var lines=["TITLE: ELI VIDEO — "+(S.fileName||"REFERENCE"),"FCM: NON-DROP FRAME",""],rec=0;
   for(var i=0;i<pts.length-1;i++){
     var len=pts[i+1]-pts[i];
     lines.push(String(i+1).padStart(3,"0")+"  AX       V     C        "+
-      tc(pts[i])+" "+tc(pts[i+1])+" "+tc(rec)+" "+tc(rec+len));
+      tcF(pts[i])+" "+tcF(pts[i+1])+" "+tcF(rec)+" "+tcF(rec+len));
     lines.push("* FROM CLIP NAME: "+(S.fileName||"ELI REFERENCE"));
     lines.push("* ASC_SOP ("+P.slope.toFixed(4)+" "+P.slope.toFixed(4)+" "+P.slope.toFixed(4)+")("+
       P.offset.toFixed(4)+" "+P.offset.toFixed(4)+" "+P.offset.toFixed(4)+")("+
@@ -1416,6 +1422,9 @@ $("exEdl").onclick=function(){
   download("eli-video.edl",lines.join("\n"));
   emit("EXPORT_EDL",(pts.length-1)+" EVENTS");toast("EDL exported, CDL numbers riding on every event");
 };
+$("exAws").onclick=function(){
+  download("eli-aws-manifest.json",JSON.stringify(awsManifest(),null,2),"application/json");
+  emit("AWS_MANIFEST","DOWNLOADED");toast("AWS manifest saved — the job ELI Cloud will run")};
 $("exProj").onclick=function(){
   download("eli-video-project.json",JSON.stringify({
     eli_video_project:1,exported:new Date().toISOString(),
@@ -1424,7 +1433,10 @@ $("exProj").onclick=function(){
   },null,2),"application/json");
   emit("EXPORT_PROJECT","JSON");toast("Project JSON saved — grade, edits and AWS pipeline together");
 };
-function paintSummary(){
+function handoff(){try{localStorage.setItem("eliVideoHandoff",JSON.stringify({
+  fps:S.fps,in:S.inP,out:S.outP,cuts:S.cuts,look:S.look,params:P,wheels:wheels,
+  file:S.fileName,ts:Date.now()}))}catch(e){}}
+function paintSummary(){handoff();
   var changed=Object.keys(P).filter(function(k){return Math.abs(P[k]-DEFAULTS[k])>1e-6});
   var w=["lift","gamma","gain"].filter(function(k){return wheels[k].x||wheels[k].y});
   $("gradeSummary").textContent="Look: "+S.look+" · "+
@@ -1435,6 +1447,10 @@ function paintSummary(){
 }
 
 /* ============ boot ============ */
+try{var saved=JSON.parse(localStorage.getItem("eliVideoHandoff")||"null");
+  if(saved){Object.assign(P,saved.params||{});if(saved.wheels)wheels=saved.wheels;
+    S.fps=saved.fps||24;S.inP=saved.in;S.outP=saved.out;S.cuts=saved.cuts||[];
+    S.look=saved.look||"Neutral"}}catch(e){}
 initGL();
 Array.prototype.forEach.call($("banks").children,function(c){
   c.classList.toggle("on",+c.dataset.bank===1)});

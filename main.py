@@ -97,6 +97,12 @@ class Station(BaseHTTPRequestHandler):
             return self.reply(store.encode(default_registry().capabilities()))
         if self.path == "/jobs" and self.headers.get("Host") == HOST:
             return self.reply(store.encode(RUNTIME.job_status() if RUNTIME else {"jobs": []}))
+        if self.path in ("/video", "/video.html") and self.headers.get("Host") == HOST:
+            return self.reply(
+                Path(__file__).with_name("video.html").read_bytes(),
+                200,
+                "text/html; charset=utf-8",
+            )
         if self.path != "/" or self.headers.get("Host") != HOST:
             return self.send_error(404)
         self.reply(
