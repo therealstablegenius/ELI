@@ -241,8 +241,8 @@ try {
   }
   const paidHtml = readFileSync(join(cfPaid, 'public', 'index.html'), 'utf8')
   assert.equal(paidHtml.includes(paidMarker), false, 'Paid studio marker leaked into public/index.html')
-  assert.ok(paidHtml.includes('window.__ELI_ASSETS__='), 'Missing __ELI_ASSETS__ manifest injection')
-  assert.ok(paidHtml.includes('window.eliAsset='), 'Missing eliAsset helper injection')
+  assert.ok(paidHtml.includes('<meta name=eli-cloud content=1><script>window.__ELI_ASSETS__='), 'Missing __ELI_ASSETS__ manifest injection right after eli-cloud meta')
+  assert.equal(paidHtml.includes('window.eliAsset='), false, 'build.mjs must not redefine eliAsset (defined in ELI.html)')
 
   // Verify studio-pack.json is copied next to worker.mjs and bundled by Wrangler dry run.
   const copiedPackPath = join(cfPaid, 'studio-pack.json')

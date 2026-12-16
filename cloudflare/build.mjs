@@ -71,11 +71,7 @@ function hashRelPath(rel, buf) {
 
 function buildAssetManifestScript(manifestObj) {
   const json = JSON.stringify(manifestObj).replace(/</g, '\\u003c')
-  return (
-    `<script>window.__ELI_ASSETS__=${json};` +
-    `window.eliAsset=function(p){var k=String(p).replace(/^\\.\\/+/, '').replace(/^assets\\//,'');` +
-    `return window.__ELI_ASSETS__[k]||('assets'+'/'+k);};</script>`
-  )
+  return `<script>window.__ELI_ASSETS__=${json};</script>`
 }
 
 export function validatePublic(outDir) {
