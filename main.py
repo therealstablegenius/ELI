@@ -12,6 +12,7 @@ ROOT = workspace_root()
 ROOT.mkdir(parents=True, exist_ok=True)
 lock = threading.Lock()
 HOST = "127.0.0.1:8753"
+RUNTIME = None
 
 
 class Station(BaseHTTPRequestHandler):
@@ -26,6 +27,11 @@ class Station(BaseHTTPRequestHandler):
         if re.fullmatch(r"/assets/(panel[0-3]\.webp|fflate\.js)",self.path):
             file=Path(__file__).parent/self.path[1:]
             return self.reply(file.read_bytes(),200,"image/webp" if file.suffix==".webp" else "text/javascript")
+        if self.path == "/capabilities" and self.headers.get("Host") == HOST:
+            from core.adapters import default_registry
+            return self.reply(store.encode(default_registry().capabilities()))
+        if self.path == "/jobs" and self.headers.get("Host") == HOST:
+            return self.reply(store.encode(RUNTIME.job_status() if RUNTIME else {"jobs": []}))
         if self.path != "/" or self.headers.get("Host") != HOST:
             return self.send_error(404)
         self.reply(
@@ -71,6 +77,18 @@ class Station(BaseHTTPRequestHandler):
             if not re.fullmatch("[A-Za-z0-9 _-]{1,60}", name) or not name.strip():
                 raise ValueError("Invalid folder name")
             folder = ROOT / name
+            if action == "capabilities":
+                from core.adapters import default_registry
+
+                return self.reply(store.encode(default_registry().capabilities()))
+            if action == "jobs":
+                return self.reply(
+                    store.encode(
+                        RUNTIME.job_status(payload.get("id"))
+                        if RUNTIME
+                        else {"jobs": []}
+                    )
+                )
             if action=="hardware":
                 from core.hardware import snapshot
                 return self.reply(store.encode(snapshot(ROOT)))
@@ -133,8 +151,8 @@ class Station(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("127.0.0.1", 8753), Station)
-    print("http://" + HOST, ROOT, flush=True)
-    if "--no-browser" not in sys.argv:
-        webbrowser.open("http://" + HOST)
-    server.serve_forever()
+    from core.startup import run
+
+    raise SystemExit(
+        run(sys.argv[1:], default_mode="local", main_module=sys.modules[__name__])
+    )

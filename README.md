@@ -12,13 +12,26 @@ ELI runs as a local Python service and a touch-first browser interface. V53 desc
 
 ## Start offline
 
-Use Python 3.11+, a current Chromium browser, and FFmpeg with ffprobe, libx264 and AAC on your PATH for video. The core needs no pip packages. In the project directory run
+Use Python 3.11+, a current Chromium browser, and FFmpeg with ffprobe, libx264 and AAC on your PATH for video. The local core needs no pip packages. `main.py` is the single entry point for all run modes (`--mode local|hosted|waveshare|studio`, default `local`):
 
 ```sh
-python3 main.py
+python3 main.py                       # local offline workstation on 127.0.0.1:8753
+python3 main.py --mode waveshare      # Raspberry Pi / Waveshare kiosk flow
+python3 main.py --mode studio         # local workstation + loopback Blueback demo
+python3 main.py --mode hosted         # optional multi-user team server on 127.0.0.1:8754
+python3 main.py --check               # validate config and adapter status without starting
+python3 main.py --version
 ```
 
-On Windows use `py -3 main.py`. Open http://127.0.0.1:8753/ on the same device if the browser does not open. Keep the terminal open. Stop with Ctrl+C after saving. For a Raspberry Pi desktop with a Waveshare touchscreen, use landscape orientation. Start with `python3 main.py --no-browser` and run `chromium --kiosk http://127.0.0.1:8753/` in a second terminal. Use a wired audio interface and headphones.
+On Windows use `py -3 main.py`. Open http://127.0.0.1:8753/ on the same device if the browser does not open. Keep the terminal open. Stop with Ctrl+C after saving. Pass `--no-browser`, `--port`, or `--host` as needed; non-loopback binds are refused unless `--allow-non-loopback` is passed explicitly. For a Raspberry Pi desktop with a Waveshare touchscreen, use landscape orientation and run `python3 main.py --mode waveshare` (respects `CHROME` or `CHROMIUM`; the older two-terminal flow `python3 main.py --no-browser` plus `chromium --kiosk http://127.0.0.1:8753/` remains supported). Use a wired audio interface and headphones.
+
+Optional dependency bundles are hash-pinned and installed with one command each in a virtual environment (the local core needs none of them):
+
+```sh
+python3 -m pip install --require-hashes --no-deps -r requirements-hosted.lock.txt  # team server (Flask, waitress, stripe)
+python3 -m pip install --require-hashes --no-deps -r requirements-aws.lock.txt     # optional AWS sync worker (boto3)
+python3 -m pip install --require-hashes --no-deps -r requirements-test.lock.txt    # browser smoke tests (playwright)
+```
 
 Opening ELI.html directly provides a portable sampler with file downloads. Use the local server for the complete disk, video and assistant controls. The desktop build targets Chromium. Other browsers, including mobile browsers, may restrict local files, microphones, MIDI, fullscreen or AudioWorklet.
 
@@ -26,7 +39,7 @@ Opening ELI.html directly provides a portable sampler with file downloads. Use t
 
 Tap Monitor or Blueback. Cue a local file or allow camera access, then press Cut to put preview on the local program monitor. Record PGM captures a silent clip in compatible Chromium builds. End the take before switching. Clear releases devices. Cut list exports a JSON log with the current beat position. These controls are local. No video is transmitted.
 
-For the private companion, run `python3 install_blueback.py` with authorized Git access or use the combined package. With Node 20+ installed, start `python3 launch_studio.py` instead of main.py for a loopback demo. Use Open Blueback Studio to access the separate multiview and production console. The companion retains its own authentication, pairing, preflight and recording rules. Never use demo tokens on a real show.
+For the private companion, run `python3 install_blueback.py` with authorized Git access or use the combined package. With Node 20+ installed, start `python3 main.py --mode studio` (the older `python3 launch_studio.py` wrapper remains supported) for a loopback demo. Use Open Blueback Studio to access the separate multiview and production console. The companion retains its own authentication, pairing, preflight and recording rules. Never use demo tokens on a real show.
 
 For a running local headend, set ELI_BLUEBACK_TOKEN in the server environment and use Link headend for read-only program/preview IDs, source tally and state. The server reads localhost port 8787 every three seconds. Unlink stops polling. The monitors show local media, not decoded remote WHEP streams. The private Studio handles external sources. Use main.py alone when no companion is installed.
 

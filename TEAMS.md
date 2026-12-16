@@ -4,14 +4,17 @@ The browser edition stores projects in IndexedDB in the current browser. The opt
 
 ## Start a local test
 
-Use Python 3.11+ in a virtual environment. Install the packages in requirements-hosted.txt. Set ELI_REGISTRATION to a random private registration code. The server listens on loopback port 8754.
+Use Python 3.11+ in a virtual environment. Install the hash-pinned hosted bundle (`requirements-hosted.lock.txt`, compiled from `requirements-hosted.txt`). Set ELI_REGISTRATION to a random private registration code. The server listens on loopback port 8754.
 
 ```sh
-python3 -m pip install -r requirements-hosted.txt
+python3 -m pip install --require-hashes --no-deps -r requirements-hosted.lock.txt
 export ELI_REGISTRATION="$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')"
 printf '%s\n' "$ELI_REGISTRATION"
-python3 hosted.py
+python3 main.py --mode hosted --check
+python3 main.py --mode hosted
 ```
+
+`python3 hosted.py` remains supported as a thin wrapper calling the same startup path.
 
 Open http://127.0.0.1:8754 and create an owner account using the code. Restart without ELI_REGISTRATION to disable new owner registration. Members join using the owner's one-time code within 24 hours. Users sign in with their username and password. Device sessions last seven days and can be revoked from Teams. Keep your account credentials safe. There is no automated account recovery.
 
