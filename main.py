@@ -23,6 +23,9 @@ class Station(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if re.fullmatch(r"/assets/(panel[0-3]\.webp|fflate\.js)",self.path):
+            file=Path(__file__).parent/self.path[1:]
+            return self.reply(file.read_bytes(),200,"image/webp" if file.suffix==".webp" else "text/javascript")
         if self.path != "/" or self.headers.get("Host") != HOST:
             return self.send_error(404)
         self.reply(
@@ -68,6 +71,9 @@ class Station(BaseHTTPRequestHandler):
             if not re.fullmatch("[A-Za-z0-9 _-]{1,60}", name) or not name.strip():
                 raise ValueError("Invalid folder name")
             folder = ROOT / name
+            if action=="hardware":
+                from core.hardware import snapshot
+                return self.reply(store.encode(snapshot(ROOT)))
             if action == "blueback":
                 from blueback_link import status
 

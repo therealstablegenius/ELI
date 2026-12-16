@@ -27,7 +27,7 @@ def verify(d, frames):
         ("swing", 50, 75),
         ("bars", 1, 8),
         ("pattern", 0, 7),
-        ("bank", 0, 3),
+        ("bank", 0, 63),
         ("ppqn", 480, 480),
     ]:
         check(d[key], low, high, True)
@@ -35,7 +35,7 @@ def verify(d, frames):
     check(len(d["song"]), 1, 32)
     for k in d["song"]:
         check(k, 0, 7, True)
-    check(len(d["banks"]), 1, 4)
+    check(len(d["banks"]), 1, 64)
     if not d["banks"][d["bank"]]:
         raise ValueError("Missing bank")
     for b, bank in enumerate(d["banks"]):
@@ -74,7 +74,7 @@ def verify(d, frames):
             raise ValueError("Bad chop markers")
         prev = x
     for h in d["raw"]:
-        for key, m in [("i", 15), ("k", 7), ("s", 127), ("b", 3)]:
+        for key, m in [("i", 15), ("k", 7), ("s", 127), ("b", 63)]:
             check(h[key], 0, m, True)
         check(h["offset"], -90, 90)
     from eli_video_timeline import validate

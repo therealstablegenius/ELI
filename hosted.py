@@ -197,9 +197,15 @@ def invite(t):
     )
 
 
+@app.get("/studio/<t>/assets/<asset>")
+def asset(t,asset):
+    from flask import send_from_directory
+    team(t)
+    return send_from_directory(Path(__file__).parent/"assets",asset)
+
 @app.get("/studio/<t>/<name>")
 def studio(t, name):
-    team(t)
+    membership=team(t)
     if not re.fullmatch("[A-Za-z0-9 _-]{1,60}", name) or not name.strip():
         abort(400)
     html = Path(__file__).with_name("ELI.html").read_text()
@@ -207,6 +213,7 @@ def studio(t, name):
  async function cloudLoad(){try{init();let res=await fetch(teamPath+'/load');if(!res.ok)throw Error('Could not open beat');let d=await res.json();if(d.revision){await openProject(d);revision=d.revision}say('Team revision '+revision)}catch(e){say(e.message)}}
  save=async function(){try{init();let res=await fetch(teamPath+'/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:snapshot(),expected:revision})});if(!res.ok)throw Error(await res.text());revision=(await res.json()).revision;say('Saved team revision '+revision)}catch(e){say(e.message)}};
  recallBrowser=cloudLoad;document.querySelector('header').insertAdjacentHTML('beforeend','<button onclick="cloudLoad()">Load team</button><a href="/">Teams</a>');say('Load team before editing an existing beat');"""
+    script+="allow64="+("true" if membership["plan"]=="Studio" else "false")+";"
     return (
         html.replace("Save in browser", "Save team")
         .replace("Browser storage is device-specific.", "Team audio is shared.")
@@ -233,6 +240,8 @@ def project(t, name, op):
     if op != "save" or request.method != "POST":
         abort(405)
     d = request.get_json()
+    if row["plan"]!="Studio" and (len(d["state"]["banks"])>16 or d["state"].get("mixer",{}).get("limit",16)>16):
+        return "Studio plan required",403
     try:
         with g.db:
             g.db.execute("begin immediate")

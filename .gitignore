@@ -11,3 +11,7 @@ ELIProjects/
 *.mov
 *.webm
 .DS_Store
+
+.wrangler/
+cloudflare/public/
+cloudflare/wrangler.domain.jsonc

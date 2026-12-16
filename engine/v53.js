@@ -5,7 +5,7 @@ class Pulse extends AudioWorkletProcessor {
     this.mem = [];
     this.voices = Array.from({ length: 64 }, () => ({ live: false }));
     this.on = false;
-    this.phase = 0;
+    this.frames=0;this.peak=0;this.phase = 0;
     this.index = 0;
     this.port.onmessage = ({ data: d }) => {
       if (d.buf) this.mem[d.id] = d.buf;
@@ -69,7 +69,7 @@ class Pulse extends AudioWorkletProcessor {
         ) {
           let e = c.events[this.index++];
           if (e.i < 0) this.port.postMessage(e);
-          else this.trigger(e.i, e.v);
+          else {this.trigger(e.i,e.v);if(c.send)this.port.postMessage(e)}
         }
         this.phase += (c.bpm * 8) / sampleRate;
         if (this.phase >= c.total - 1e-7) {
@@ -92,9 +92,10 @@ class Pulse extends AudioWorkletProcessor {
         if (--v.left <= 0) v.live = false;
         else if (v.left % v.period === 0) v.x = v.begin;
       }
-      L[j] = l;
-      R[j] = r;
+      L[j]=Math.tanh(l*(c.boost??1));R[j]=Math.tanh(r*(c.boost??1))
+      if(c.stats)this.peak=Math.max(this.peak,Math.abs(L[j]),Math.abs(R[j]))
     }
+    if(c.stats&&(this.frames+=L.length)>sampleRate/8){let count=0;for(let k=0;k<64;k++)if(this.voices[k].live)count++;this.port.postMessage({stats:true,count,peak:this.peak});this.peak=this.frames=0}
     return true;
   }
 }

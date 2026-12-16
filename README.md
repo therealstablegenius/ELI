@@ -1,10 +1,12 @@
 # ELI V53 Workstation
+See [Cloudflare setup](cloudflare/START-HERE.md). From a source checkout run `cd cloudflare` and `node build.mjs` before deployment. Keep the assets folder alongside ELI.html.
+
 
 [Team server and billing setup](TEAMS.md) • Browser edition supports device-local saves and WebM export. Use the desktop server for FFmpeg MP4 rendering.
 
 **ELI** is a unified, local-first audio production and music-video workstation anchored in the timing discipline of the **NEC V53** (MPC3000) and the sampling/chopping workflows of the **Roland MV-8000/8800**. Built to run natively offline on local storage with zero cloud dependency, ELI supports 16-pad triggering, sample auto-chop, beat sequencing, vocal recording, timeline video editing, and **Waveshare** touch control—augmented by **Ollama** assistance, **Axiom0** invariant validation and state logging, cross-project/GitHub asset pulling, and an optional **AWS** backend for cloud sync and heavy batch compute.
 
-**Howard Rice Media · Embedded Logic & Instrument · prototype 0.1**
+**Howard Rice Media · Embedded Logic & Instrument · pilot 0.2**
 
 ELI runs as a local Python service and a touch-first browser interface. V53 describes its timing inspiration. It uses original synthesized sounds and a Web Audio engine. It contains no NEC CPU emulator, Akai or Roland firmware, or commercial sample collections.
 
@@ -31,12 +33,12 @@ For a running local headend, set ELI_BLUEBACK_TOKEN in the server environment an
 ## Make a beat and video
 
 1. Press Play to hear pattern 1. Tap pads or use Z X C V, A S D F, Q W E R and 1 2 3 4 from the bottom row up. Overdub captures into the selected lane. A lit step triggers a note. Edit up to eight bars in each of eight patterns. The bar count is shared.
-2. Use Mix to choose banks A–D, set choke groups, mute pads, change attack, release, low-pass, level and pan. Set a chain such as `1 1 2 3`. Quantize blends recorded offsets toward the grid. Sound lab designs synthetic hits. Kits loads up to 16 numbered audio files into the active bank.
+2. Use Tracks to choose 16 tracks or expand to 64. Use Mix to set choke groups, mute pads, change attack, release, low-pass, level and pan. Set a chain such as `1 1 2 3`. Quantize blends recorded offsets toward the grid. Sound lab designs synthetic hits. Kits loads up to 16 numbered audio files into the active bank.
 3. Select a pad, then Sample. Import a short loop or record a take. Adjust start, end, pitch and fades. A high layer plays above velocity 100. Loop repeats four times. Stretch is a basic overlap-add effect. Pad WAV exports the main trimmed layer.
 4. In Chop, choose Auto, equal divisions, or tap Lazy chop once to play and again at each desired boundary. Tap the waveform for a manual cut. Map replaces pads from 1 upward. Slice sequence also inserts sequential triggers into the current bar. Save before replacing pads.
 5. In Vocals, choose an input and record with transport. Use headphones before enabling monitoring. End take, adjust offsets and levels, then Listen mix. Export individual stems or the WAV mix. The beat loops under longer takes. Browser capture can introduce latency and resampling.
 6. In Video, add local footage. Choose a clip, scrub its silent proxy and set in/out. Snap rounds the clip duration to a beat where source length permits. Repeat, remove or move clips earlier. MP4 mix writes a 720p30 H.264/AAC hard-cut sequence to the project's exports folder. It replaces camera audio with the ELI mix. Blueback EDL downloads a 30 fps cut list using hashed media names.
-7. Sync accepts MIDI note-on velocity from a selected input starting at note 36 by default. CC 16–31 adjusts lane levels. Choose internal, send or follow clock. Use a compatible virtual or hardware MIDI port. Export standard MIDI or WAV for DAW exchange. MIDI export uses the swung grid, a fixed note length and separate bank channels.
+7. MIDI accepts MIDI note-on velocity from a selected input starting at note 36 by default. CC 16–31 adjusts lane levels. Choose internal, send or follow clock. Use a compatible virtual or hardware MIDI port. Export standard MIDI or WAV for DAW exchange. MIDI export uses the swung grid, configurable note lengths and per-track channels.
 
 ## Storage and recovery
 
