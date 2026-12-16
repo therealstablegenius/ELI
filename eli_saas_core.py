@@ -1,6 +1,6 @@
 """Local revision ledger and replayable, tenant-scoped snapshot outbox."""
 
-import argparse, hashlib, json, os, random, re, sqlite3, time
+import argparse, hashlib, json, os, random, re, shlex, sqlite3, time
 from contextlib import closing
 from pathlib import Path
 from core.disk_store import encode
@@ -438,6 +438,53 @@ def status(folder):
     return dict(tenant_id=key[0], project_id=key[1], head=dict(revision=rev, hash=op),
                 pending=[dict(row) for row in rows if row["status"] != "conflict"],
                 conflicts=[dict(row) for row in rows if row["status"] == "conflict"])
+
+
+def sync_status(folder):
+    """Read a single local snapshot, without DDL, an audit insert or cloud calls."""
+    key = scope(folder)
+    command = "python3 eli_saas_core.py " + ("-- " if folder.name.startswith("-") else "")
+    command += shlex.quote(folder.name)
+    result = dict(state="empty", local_tip=dict(revision=0, hash="GENESIS"),
+                  remote_head=None, pending_count=0, conflict=None, choices=[],
+                  commands=dict(status=command + " status", fork=None))
+    path = folder.parent / "ledger.sqlite"
+    if not path.is_file():
+        return result
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.25)) as db:
+        db.execute("BEGIN")
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "history" not in tables:
+            return result  # audit-only workspace
+        revision_number, op = latest(db, key)
+        if not revision_number:
+            return result
+        result["local_tip"] = dict(revision=revision_number, hash=op)
+        if "pending" not in tables:
+            result["state"] = "failed"
+            return result
+        counts = dict(db.execute(
+            """SELECT status,count(*) FROM pending
+               WHERE tenant=? AND project=? GROUP BY status""", key))
+        result["pending_count"] = counts.get("pending", 0)
+        if counts.get("conflict"):
+            rev, base, op, remote, remote_hash = db.execute(
+                """SELECT revision,base_revision,id,remote_revision,remote_hash FROM pending
+                   WHERE tenant=? AND project=? AND status='conflict' ORDER BY revision LIMIT 1""",
+                key,
+            ).fetchone()
+            result.update(state="conflict_fork_required",
+                          conflict=dict(revision=rev, base_revision=base, op_id=op),
+                          remote_head=dict(revision=remote, hash=remote_hash),
+                          choices=["keep_local", "export_fork"])
+            result["commands"]["fork"] = "ELI_AWS=1 " + command + " sync --fork"
+        elif counts.get("failed") or sum(counts.values()) != revision_number:
+            result["state"] = "failed"
+        elif result["pending_count"]:
+            result["state"] = "pending"
+        else:
+            result["state"] = "synced"
+    return result
 
 
 def submit_sync(runtime, project, *, fork=False):

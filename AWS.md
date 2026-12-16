@@ -26,6 +26,8 @@ The main-line prefix is `tenants/TENANT/projects/PROJECT/`. PROJECT is the first
 
 To preserve a separate cloud copy explicitly, run `ELI_AWS=1 python3 eli_saas_core.py Session sync --fork`. This exports the entire verified local history to `forks/LOCAL_TIP_HASH/` under the main prefix using the same publication rules. The main head and all main-line pending states, including the conflict, stay unchanged. This is a manual export, not a second scheduled queue. Rerun after interruption to resume at the matching fork head. A new local tip selects a new fork. Legacy uploads without a head can be preserved via this path rather than silently declaring them current.
 
+The desktop page can poll `POST /sync_status` with `{"name":"Session"}` under the normal local origin rules. This is a read-only SQLite snapshot, not a live AWS probe or full chain verification. State is empty, pending, failed, synced or conflict_fork_required. The response includes local_tip, the remote_head observed at conflict (otherwise null), the number of pending rows excluding conflicts and failures, and the earliest conflicting operation. Keep local requires no action. To export a fork, review the suggested shell command and run it explicitly using the same tenant, workspace and AWS configuration. Status polling never starts jobs.
+
 ## Archive and compute jobs
 
 Use Python 3.11+, install boto3 in an isolated environment, configure a named AWS profile, region and an existing private bucket with least-privilege access. Keep secrets outside the repository. ELI_HOME must match the server. For a POSIX shell, after reviewing the pending work, run

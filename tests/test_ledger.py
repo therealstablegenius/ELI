@@ -364,6 +364,57 @@ os._exit(22)
         self.save(different, 0)
         self.assertEqual(self.sync(different), 1)
 
+    def test_readonly_sync_status_http(self):
+        import http.client
+        import main
+        from http.server import ThreadingHTTPServer
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), main.Station) as server:
+            host = f"127.0.0.1:{server.server_port}"
+
+            def poll():
+                conn = http.client.HTTPConnection(host, timeout=2)
+                try:
+                    conn.request("POST", "/sync_status", json.dumps({"name": self.folder.name}),
+                                 {"Origin": "http://" + host, "Content-Type": "application/json"})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 200)
+                    return json.loads(response.read())
+                finally:
+                    conn.close()
+
+            worker = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+            worker.start()
+            try:
+                with patch.object(main, "HOST", host), patch.object(main, "ROOT", self.folder.parent), \
+                        patch.object(main, "audit") as audit, patch.object(ledger, "aws_client") as aws:
+                    self.assertEqual(poll()["state"], "empty")
+                    self.assertFalse((self.folder.parent / "ledger.sqlite").exists())
+                    op = self.save(self.folder, 0)
+                    self.assertEqual(poll()["state"], "pending")
+                    cloud = self.save(self.other, 0)
+                    self.sync(self.other)
+                    with self.assertRaises(ledger.Conflict):
+                        self.sync()
+                    tip = self.save(self.folder, 1)
+                    before = ledger.status(self.folder)
+                    view = poll()
+                    self.assertEqual(view["state"], "conflict_fork_required")
+                    self.assertEqual(view["local_tip"], {"revision": 2, "hash": tip})
+                    self.assertEqual(view["remote_head"], {"revision": 1, "hash": cloud})
+                    self.assertEqual(view["conflict"], {"revision": 1, "base_revision": 0, "op_id": op})
+                    self.assertEqual(view["pending_count"], 1)
+                    self.assertEqual(view["choices"], ["keep_local", "export_fork"])
+                    self.assertEqual(view["commands"]["fork"],
+                                     "ELI_AWS=1 python3 eli_saas_core.py Beat sync --fork")
+                    self.assertEqual(ledger.status(self.folder), before)
+                    self.assertEqual(ledger.sync_status(self.other)["state"], "synced")
+                    audit.assert_not_called()
+                    aws.assert_not_called()
+            finally:
+                server.shutdown()
+                worker.join(2)
+
     def test_divergent_base_with_same_revision_number(self):
         self.save(self.folder, 0)
         self.sync()

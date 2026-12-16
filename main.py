@@ -78,6 +78,8 @@ class Station(BaseHTTPRequestHandler):
                 from blueback_link import status
 
                 return self.reply(store.encode(status()))
+            if action == "sync_status":
+                return self.reply(store.encode(ledger.sync_status(folder)))
             if action == "proxy":
                 return self.reply(
                     video.proxy(folder, payload["key"]).read_bytes(), 200, "video/mp4"
@@ -135,7 +137,8 @@ class Station(BaseHTTPRequestHandler):
             audit(ROOT, name, action, True, detail)
             self.reply(store.encode(result))
         except Exception as e:
-            audit(ROOT, str(name), action, False, str(e))
+            if action != "sync_status":
+                audit(ROOT, str(name), action, False, str(e))
             self.reply(str(e).encode(), 400, "text/plain")
 
 
