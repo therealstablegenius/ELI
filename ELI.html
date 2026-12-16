@@ -95,7 +95,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input
 <button id=rec onclick="arm(!armed)" title="Overdub on/off">◎ Overdub</button>
 <button id=clickBtn onclick="toggleClick()" title="Metronome">Click</button>
 <button id=countBtn onclick="toggleCountIn()" title="One-bar count-in before Rec / Play Start">Count-in</button>
-</div><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button><button onclick="switchTo(14)">Manual</button><button onclick="switchTo(15)">AWS</button><button id=wakeBtn onclick="toggleWake()" title="Keep the screen on while the studio is open">Screen on</button></header>
+</div><button id=demoBtn class=red onclick="startProduction()">■ Stop demo • Start producing</button><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button><button onclick="switchTo(14)">Manual</button><button onclick="switchTo(15)">AWS</button><button id=wakeBtn onclick="toggleWake()" title="Keep the screen on while the studio is open">Screen on</button></header>
 <nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=plugrack hidden></div><div id=blue>
 <h3>BLUEBACK　/　VISION MIXER</h3>
 <div id=monitors><div class=feeds><span id=pvlabel>PVW • LOCAL</span><video playsinline muted id=pv></video></div><div class=feeds><span id=pglabel>PGM • LOCAL</span><video playsinline muted id=pg></video></div></div>
@@ -1287,15 +1287,18 @@ function hit(i, v = velocity,fromMidi=false) {
       h = history
         .concat([[next, pos]])
         .reduce((a, b) => (Math.abs(a[0] - t) < Math.abs(b[0] - t) ? a : b));
+    let tick=h[1]*120+Math.round(clamp((t - h[0]) * bpm * 8, -90, 90));
+    tick=quantizeTick(tick);
+    let qStep=Math.floor(tick/120),qOff=tick-qStep*120;
     raw.push({
       b: bank,
       k: pattern,
       i,
-      s: h[1],
-      offset: Math.round(clamp((t - h[0]) * bpm * 8, -90, 90)),
+      s: qStep,
+      offset: qOff,
       velocity: v,
     });
-    patterns[pattern][i][h[1] % (16 * bars)] = v;
+    patterns[pattern][i][((qStep % (16 * bars)) + 16 * bars) % (16 * bars)] = v;
     touchUpdate();
     bar = Math.floor(h[1] / 16) % bars;
   }
@@ -1329,6 +1332,7 @@ function drawTransport() {
   $("play")?.classList.toggle("lit", running);
   $("recBtn")?.classList.toggle("red", armed && running);
   if ($("projName")) $("projName").textContent = projectName + (dirty ? " •" : "");
+  if ($("demoBtn")) $("demoBtn").hidden = !demoActive;
 }
 function toggleClick() {
   clickOn = !clickOn; storeTransport(); drawTransport(); syncEngine();
@@ -1550,6 +1554,7 @@ function render() {
   $("plugrack").hidden=page!==13;if(page===13)plugins()
   $("tempo").textContent=bpm+" BPM"
   drawTransport();
+  if($("demoBtn"))$("demoBtn").hidden=!demoActive;
   document.querySelectorAll("#banks button").forEach((e,i)=>e.classList.toggle("on",i===bank))
 
   let p = pads[selected],
@@ -1598,6 +1603,14 @@ function render() {
         slider("BPM", bpm, 40, 240, "bpm=x;$('tempo').textContent=x+' BPM'"),
         slider("Swing %", swing, 50, 75, "swing=x"),
       ) +
+      row(
+        "<label>Timing correct " + sel(["Off","1/8","1/16","1/32","1/8 triplet","1/16 triplet"],
+          [0,8,16,32,83,163].indexOf(timingCorrect),
+          "timingCorrect=[0,8,16,32,83,163][x];render()") + "</label>",
+        btn("Quantize pattern", "quantizePattern()", "on"),
+      ) +
+      slider("Quantize strength %", quant, 0, 100, "quant=x;syncEngine()") +
+      "<p>Timing correct snaps recorded hits to the grid at the strength you set — 100% is dead on, lower keeps human feel. Quantize pattern fixes notes already recorded. Swing still applies on playback.</p>" +
       "<b>Pad " +
       (selected + 1) +
       "　/　16th notes</b><div id=steps>" +
@@ -1884,6 +1897,7 @@ addEventListener("pointerdown",()=>keepScreen(),{once:false});
 const MANUAL=[
  ["Start producing","The demo song loads first so you can hear the machine. On Sequence, tap ■ Stop demo • Start producing — one tap stops it and empties the sequence. Undo brings the demo back."],
  ["Transport (MPC3000)","⏮ RTZ returns to bar 1. ◀◀ ▶▶ move one bar. ■ Stop halts; press Stop again to return to zero. ▶ Play continues from where you are. ▶ Play Start plays from the top. ● Rec records from the top. ◎ Overdub layers hits while playing. Spacebar plays and stops."],
+ ["Quantization (Timing Correct)","On Sequence, pick Timing correct — Off, 1/8, 1/16, 1/32, 1/8 triplet or 1/16 triplet — and Quantize strength. Recorded hits snap to that grid; 100% is dead on, lower keeps human feel. Quantize pattern fixes notes already recorded, Undo restores. Swing still applies on playback, MPC style."],
  ["Metronome","Click toggles the metronome (accent on bar 1). Count-in gives one bar of clicks before Rec and Play Start. The click never prints into exports."],
  ["Pads and tracks","16 pads per track, each pad its own sound. Tracks page: up to 16 tracks free, 64 with Studio — each with kit, level, pan, mute, solo and gate."],
  ["Sample and Chop","Sample records or loads audio. Chop slices a sample across the pads — auto-chop finds the hits, then adjust start and end per pad."],
@@ -2827,6 +2841,7 @@ function snapshot(audioRef) {
     clips,
     beatGain,
     quant,
+    timingCorrect,
     ppqn: 480,
     bpm,
     swing,
@@ -2927,6 +2942,7 @@ async function openProject(d) {
   clips = d.clips || [];
   videoIndex = 0;
   quant = d.quant ?? 100;
+  timingCorrect = [0,8,16,32,83,163].includes(d.timingCorrect) ? d.timingCorrect : 16;
   beatGain = d.beatGain ?? 85;
   ({
     banks,
@@ -2952,6 +2968,7 @@ async function openProject(d) {
 let projectName = "Session",
   raw = [],
   quant = 100,
+  timingCorrect = 16,
   proposal = null;
 async function disk(action) {
   try {
@@ -3030,6 +3047,44 @@ function clearSequence() {
   song = [0]; songOn = false;
   pattern = 0; bar = 0; pos = 0;
 }
+
+// MPC Timing Correct: grid in ticks (120 ticks = one 16th step).
+const TC_GRIDS={0:0,8:240,16:120,32:60,83:160,163:80};
+const TC_NAMES={0:"Off",8:"1/8",16:"1/16",32:"1/32",83:"1/8 triplet",163:"1/16 triplet"};
+function quantizeTick(tick){
+ const grid=TC_GRIDS[timingCorrect]||0;
+ if(!grid||!quant)return tick;
+ const snapped=Math.round(tick/grid)*grid;
+ return Math.round(tick+(snapped-tick)*quant/100);
+}
+function quantizePattern(){
+ const grid=TC_GRIDS[timingCorrect]||0;
+ if(!grid)return say("Timing correct is Off • pick 1/8, 1/16, 1/32 or a triplet first");
+ let savedLanes=structuredClone(lanes),savedRaw=structuredClone(raw),moved=0;
+ undo=()=>{lanes=savedLanes;patterns=lanes[bank];raw=savedRaw;syncEngine();render()};
+ const total=bars*16;
+ lanes.forEach((arr,b)=>{
+  if(!arr)return;
+  const next=arr[pattern].map(()=>Array(128).fill(0));
+  arr[pattern].forEach((row,i)=>{
+   for(let step=0;step<total;step++){
+    if(!row[step])continue;
+    const h=raw.findLast(z=>z.b===b&&z.k===pattern&&z.i===i&&z.s===step);
+    const tick=step*120+(h?h.offset:0);
+    const q=((quantizeTick(tick)%(total*120))+(total*120))%(total*120);
+    const ns=Math.floor(q/120)%total,off=q-ns*120;
+    if(ns!==step||off!==(h?h.offset:0))moved++;
+    next[i][ns]=Math.max(next[i][ns],row[step]);
+    if(h){h.s=ns;h.offset=off}
+    else if(off)raw.push({b,k:pattern,i,s:ns,offset:off,velocity:row[step]});
+   }
+  });
+  arr[pattern]=next;
+ });
+ patterns=lanes[bank];dirty=true;syncEngine();render();savePlace();
+ say("Quantized to "+TC_NAMES[timingCorrect]+" at "+quant+"% • "+moved+" notes moved • Undo restores");
+}
+
 // One tap from demo to production: stop playback, empty the sequence
 // (undo restores it), land on the Sequence page ready to record.
 function startProduction() {
