@@ -1,0 +1,18 @@
+{
+  "folder": "Beat",
+  "tenant": "studio",
+  "rows": [
+    {
+      "record": "{\"action\":\"save\",\"base_revision\":0,\"previous\":\"GENESIS\",\"project_id\":\"ecbcc059d8765d6deadb6361ef4464f6\",\"ref\":\"versions/a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e.json\",\"revision\":1,\"schema_version\":1,\"tenant_id\":\"studio\",\"time_ns\":1700000000000000001}",
+      "hash": "8b0276d08adde4f303072f662fe310c37611190015c913a583a6c868f982f24e"
+    },
+    {
+      "record": "{\"action\":\"save\",\"base_revision\":1,\"previous\":\"8b0276d08adde4f303072f662fe310c37611190015c913a583a6c868f982f24e\",\"project_id\":\"ecbcc059d8765d6deadb6361ef4464f6\",\"ref\":\"versions/16367aacb67a4a017c8da8ab95682ccb390863780f7114dda0a0e0c55644c7c4.json\",\"revision\":2,\"schema_version\":1,\"tenant_id\":\"studio\",\"time_ns\":1700000000000000002}",
+      "hash": "4a55de6b7b3d3ec199c719f59c7d3fd413ef9054ee1b1d07851e959ee6e18f61"
+    },
+    {
+      "record": "{\"action\":\"previous\",\"base_revision\":2,\"previous\":\"4a55de6b7b3d3ec199c719f59c7d3fd413ef9054ee1b1d07851e959ee6e18f61\",\"project_id\":\"ecbcc059d8765d6deadb6361ef4464f6\",\"ref\":\"versions/a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e.json\",\"revision\":3,\"schema_version\":1,\"tenant_id\":\"studio\",\"time_ns\":1700000000000000003}",
+      "hash": "0f19ecaf2369e92ebe991c0fa8f65e6cecdafa7d4a85a0a6ec2a44e4ec510911"
+    }
+  ]
+}
