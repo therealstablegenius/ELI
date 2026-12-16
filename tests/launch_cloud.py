@@ -74,7 +74,8 @@ def check(url, browser):
     assert a.evaluate('selected===3 && ctx.state==="running"')
     a.locator('#play').click()
     a.wait_for_function('running && engine !== null',timeout=5000)
-    a.locator('#play').click()
+    a.locator('#stopBtn').click()
+    assert a.evaluate('running === false')
     a.locator('button[onclick="nudge(1)"]').click()
     assert a.evaluate('bpm')==95
     if os.environ.get('ELI_SHOTS'):
@@ -105,7 +106,58 @@ def check(url, browser):
     iphone.wait_for_function('running === true', timeout=5000)
     iphone.wait_for_timeout(700)
     assert iphone.evaluate('pos > 0 || voices.size > 0')
-    iphone.locator('#play').tap()
+    iphone.locator('#stopBtn').tap()
+    assert iphone.evaluate('running === false')
+    # Vocal effects section + phone-mic optimization on the Vocals tab.
+    iphone.locator('#tabs button').nth(8).tap()
+    body = iphone.locator('body').inner_text()
+    for label in ('Vocal effects', 'Booth', 'Plate', 'Echo', 'Doubler',
+                  'Reverb %', 'Compression %', 'Mic level %', 'Auto-level on'):
+        assert label in body, label
+    fx = iphone.evaluate('''async () => {
+      vocalPreset('Plate');
+      const c = new OfflineAudioContext(2, 48000, 48000);
+      const src = c.createBufferSource();
+      const buf = c.createBuffer(1, 4800, 48000);
+      buf.getChannelData(0).fill(0.4);
+      src.buffer = buf;
+      src.connect(vocalChain(c, c.destination));
+      src.start();
+      const out = await c.startRendering();
+      let peak = 0, tail = 0;
+      const d = out.getChannelData(0);
+      for (let i = 0; i < d.length; i++) {
+        peak = Math.max(peak, Math.abs(d[i]));
+        if (i > 24000) tail = Math.max(tail, Math.abs(d[i]));
+      }
+      const quiet = [new Float32Array([0.1, -0.1])];
+      const level = autoLevelChannels(quiet);
+      const cc = captureConstraints({channelCount: {ideal: 1}});
+      return {peak, tail, scaled: quiet[0][0], levelScale: level.scale,
+              fx: {...vocalFx}, cc: cc.audio};
+    }''')
+    assert fx['peak'] > 0.1 and fx['tail'] > 0.001, fx  # reverb tail renders
+    assert abs(fx['scaled'] - 0.89) < 0.01 and fx['levelScale'] > 1, fx
+    assert fx['cc']['echoCancellation'] is False
+    assert fx['cc']['autoGainControl'] is False
+    assert fx['cc']['sampleRate'] == {'ideal': 48000}
+    # MPC3000 transport + metronome + MV-8800 project system.
+    for label in ('RTZ', 'Stop', 'Play Start', 'Rec', 'Overdub', 'Click', 'Count-in'):
+        assert label in iphone.locator('#transport').inner_text(), label
+    iphone.evaluate('toggleClick()')
+    assert iphone.evaluate('clickOn === true')
+    assert 'lit' in (iphone.locator('#clickBtn').get_attribute('class') or '')
+    iphone.evaluate('locateBar(1); returnToZero()')
+    assert iphone.evaluate('pos === 0')
+    iphone.locator('#tabs button').nth(7).tap()
+    body = iphone.locator('body').inner_text()
+    for label in ('New project', 'Clear demo', 'Demo song', 'Save as', 'Saved projects'):
+        assert label in body, label
+    iphone.evaluate('window.confirm = () => true')
+    iphone.evaluate('clearDemo()')
+    assert iphone.evaluate('patterns.flat(2).every(v => v === 0)')
+    iphone.evaluate('loadDemo()')
+    iphone.wait_for_function('patterns.flat(2).some(v => v > 0)', timeout=5000)
     b = create(390, 844)
     if os.environ.get('ELI_SHOTS'):
         b.screenshot(path='/tmp/eli-phone.png',full_page=True)

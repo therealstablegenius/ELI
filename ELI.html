@@ -12,6 +12,16 @@ nav button{background:linear-gradient(#52535a,#303137);color:white;min-width:66p
 nav .on,#banks .on,.rail .on{color:white;background:#ad3834;box-shadow:0 2px 0 #582324}
 #meter{background:#172928;color:#b3f3de;padding:11px;font:bold 18px monospace;border:3px inset #777;border-radius:4px}
 #play{background:#b4d5be}#rec{color:#a02025}#rec.red{background:#b22832;color:white}
+#transport{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#transport button{min-width:52px;padding:8px 7px}
+#transport .wide{min-width:74px}
+#transport #playStart{background:#9fc7a8}
+#transport #recBtn{color:#a02025}
+#transport #recBtn.red,#transport #rec.red{background:#b22832;color:white}
+#transport .lit{background:#f3a057;color:#191717}
+#projName{font:700 11px Arial;letter-spacing:.6px;text-transform:uppercase;color:#f5d29d;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.projectRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.projectRow b{flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 section{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:16px;margin:16px 0 8px}
 #deck{min-width:0;display:flex;flex-direction:column;gap:10px}
 #pads{height:auto;flex:1;background:#444344;border:4px inset #888580;padding:9px;border-radius:9px;gap:10px;grid-template-rows:repeat(4,1fr)}
@@ -74,7 +84,18 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input
 @media(max-height:720px) and (min-width:561px){#plans{padding:10px 14px}#plans ul{line-height:1.3;font-size:13px}#plans .compare{margin:4px 0}#plans .compare section{padding:6px 8px}#plans .compare p{display:none}#plans p{margin:4px 0}#plans .row{margin:5px 0}#plans fieldset{margin:4px 0;padding:4px 8px 6px}#plans .legal{margin-top:4px}}
 @media(max-width:560px){#plans{padding:10px}#plans .compare{grid-template-columns:1fr}#plans h2{font-size:18px}}
 </style>
-<main><header><strong>ELI <em>V53</em><small>PRODUCTION STUDIO</small></strong><span id=meter>01 • 01</span><button id=play onclick="running?stop():start()">▶ Play</button><button id=rec onclick="arm(!armed)">● Overdub</button><button onclick="stop();panic()">■ Stop</button><button onclick="save()">Save</button><button onclick="file('project')">Open</button></header>
+<main><header><strong>ELI <em>V53</em><small>PRODUCTION STUDIO</small></strong><span id=meter title="Bar : Beat : Step">1:1:1</span><span id=projName>Session</span><div id=transport role=group aria-label="Transport">
+<button onclick="returnToZero()" title="Return to zero">⏮ RTZ</button>
+<button onclick="locateBar(-1)" title="Previous bar">◀◀</button>
+<button onclick="locateBar(1)" title="Next bar">▶▶</button>
+<button id=stopBtn onclick="stopTransport()" title="Stop (again = return to zero)">■ Stop</button>
+<button id=play onclick="playContinue()" title="Play / continue from here">▶ Play</button>
+<button id=playStart class=wide onclick="playStart()" title="Play from the top">▶ Play Start</button>
+<button id=recBtn onclick="recStart()" title="Record from the top">● Rec</button>
+<button id=rec onclick="arm(!armed)" title="Overdub on/off">◎ Overdub</button>
+<button id=clickBtn onclick="toggleClick()" title="Metronome">Click</button>
+<button id=countBtn onclick="toggleCountIn()" title="One-bar count-in before Rec / Play Start">Count-in</button>
+</div><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button></header>
 <nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=plugrack hidden></div><div id=blue>
 <h3>BLUEBACK　/　VISION MIXER</h3>
 <div id=monitors><div class=feeds><span id=pvlabel>PVW • LOCAL</span><video playsinline muted id=pv></video></div><div class=feeds><span id=pglabel>PGM • LOCAL</span><video playsinline muted id=pg></video></div></div>
@@ -639,6 +660,10 @@ class Pulse extends AudioWorkletProcessor {
     this.stats = { stats: true, count: 0, peak: 0, prePeak: 0, busPeak: 0 };
     this.frames = 0;
     this.phase = 0;
+    this.clickTick = 0;
+    this.clickLeft = 0;
+    this.clickPhase = 0;
+    this.clickFreq = 1560;
     this.index = 0;
     this.port.onmessage = ({ data: d }) => {
       if (!d || typeof d !== "object") return;
@@ -678,8 +703,15 @@ class Pulse extends AudioWorkletProcessor {
       if (d.start === true && (this.state === "STOPPED" || this.state === "ARMED")) {
         this.notifyStart = d.notifyStart === true;
         this.changed = true;
-        this.units = this.phase = this.index = this.odd = 0;
+        if (!d.continue) this.units = this.phase = this.index = this.odd = 0;
+        this.clickTick = Math.ceil(this.units / sampleRate / 480) * 480;
         this.state = transport(this.state, "start");
+      }
+      if (Number.isFinite(d.seekTicks) && d.seekTicks >= 0) {
+        this.units = d.seekTicks * sampleRate;
+        this.phase = d.seekTicks;
+        this.changed = true;
+        this.clickTick = Math.ceil(d.seekTicks / 480) * 480;
       }
       if (d.stop === true) {
         this.notifyStart = false;
@@ -876,6 +908,13 @@ class Pulse extends AudioWorkletProcessor {
             if (c.send) this.port.postMessage(e);
           }
         }
+        if (c.click && this.units / sampleRate >= this.clickTick - 1e-7) {
+          this.clickLeft = Math.round(sampleRate * 0.045);
+          this.clickPhase = 0;
+          this.clickFreq = this.clickTick % 1920 === 0 ? 2093 : 1560;
+          this.clickTick += 480;
+          if (this.clickTick >= c.total) this.clickTick -= c.total;
+        }
         // Integer tick numerator prevents accumulated fractional-sample drift.
         this.units += c.bpm * (LIMITS.ppqn / 60);
         if (this.units >= wrap) {
@@ -894,6 +933,13 @@ class Pulse extends AudioWorkletProcessor {
         sample(v, this.guard);
         l += v.outL;
         r += v.outR;
+      }
+      if (this.clickLeft > 0) {
+        let env = this.clickLeft / (sampleRate * 0.045);
+        this.clickPhase += 6.283185 * this.clickFreq / sampleRate;
+        let click = Math.sin(this.clickPhase) * env * env * 0.5;
+        l += click; r += click;
+        this.clickLeft--;
       }
       L[j] = Math.tanh(l * boost);
       R[j] = Math.tanh(r * boost);
@@ -1018,9 +1064,12 @@ let ctx,
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let audioUnlocked = false;
+function setAudioSession(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {}
+}
 function audio() {
   if (!ctx) {
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    setAudioSession("playback");
     ctx = new (window.AudioContext || window.webkitAudioContext)({
       latencyHint: "interactive",
     });
@@ -1034,7 +1083,9 @@ function audio() {
 }
 function unlockAudio() {
   const c = audio();
-  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+  // While the mic is open the session must stay play-and-record on iPhone,
+  // or the take goes silent / drops to the earpiece.
+  if (!studioInputs?.get("microphone")?.active) setAudioSession("playback");
   // A one-sample silent buffer started in the gesture is what actually
   // unlocks output on older iOS Safari; resume() alone can stay silent.
   try {
@@ -1127,15 +1178,18 @@ function init() {
   if (!pads.length) loadKit(0);
   boot();
 }
-for (let [i, list] of [
-  [0, [0, 6, 10]],
-  [1, [4, 12]],
-  [2, [0, 2, 4, 6, 8, 10, 12]],
-  [3, [14]],
-  [12, [0, 10]],
-  [14, [6]],
-])
-  for (let s of list) patterns[0][i][s] = s % 4 ? 74 : 100;
+function seedDemo() {
+  for (let [i, list] of [
+    [0, [0, 6, 10]],
+    [1, [4, 12]],
+    [2, [0, 2, 4, 6, 8, 10, 12]],
+    [3, [14]],
+    [12, [0, 10]],
+    [14, [6]],
+  ])
+    for (let s of list) patterns[0][i][s] = s % 4 ? 74 : 100;
+}
+seedDemo();
 let reversed = new WeakMap();
 function fire(c, i, time, v, custom) {
   let p = custom || pads[i],
@@ -1203,7 +1257,7 @@ function drawFrame(now) {
   if (uiDraw.step) {
     let [s, k] = uiDraw.step;
     uiDraw.step = null;
-    $("meter").textContent = (k == null ? "" : "P" + (k + 1) + " • ") + (1 + (s >> 4)) + " • " + ((s % 16) + 1);
+    $("meter").textContent = (1 + (s >> 4)) + ":" + (1 + ((s >> 2) % 4)) + ":" + (1 + (s % 4)) + (k == null ? "" : "  SEQ" + (k + 1));
     document.querySelectorAll(".now").forEach((e) => e.classList.remove("now"));
     if (page === 0 && bar === s >> 4) $("s" + (s % 16))?.classList.add("now");
   }
@@ -1260,9 +1314,86 @@ function stepDuration(s) {
   return (30 / bpm) * (s % 2 ? 1 - swing / 100 : swing / 100);
 }
 let runId = 0;
+let clickOn = false, countInOn = true, counting = 0;
+try {
+  let saved = JSON.parse(localStorage.eliTransport || "{}");
+  clickOn = !!saved.click; countInOn = saved.countIn !== false;
+} catch {}
+function storeTransport() {
+  try { localStorage.eliTransport = JSON.stringify({ click: clickOn, countIn: countInOn }); } catch {}
+}
+function drawTransport() {
+  $("clickBtn")?.classList.toggle("lit", clickOn);
+  $("countBtn")?.classList.toggle("lit", countInOn);
+  $("play")?.classList.toggle("lit", running);
+  $("recBtn")?.classList.toggle("red", armed && running);
+  if ($("projName")) $("projName").textContent = projectName + (dirty ? " •" : "");
+}
+function toggleClick() {
+  clickOn = !clickOn; storeTransport(); drawTransport(); syncEngine();
+  say("Metronome " + (clickOn ? "on" : "off"));
+}
+function toggleCountIn() {
+  countInOn = !countInOn; storeTransport(); drawTransport();
+  say("Count-in " + (countInOn ? "on • one bar before Rec / Play Start" : "off"));
+}
+// Web Audio click for the compatibility path and count-in.
+function clickAt(time, accent) {
+  let osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.frequency.value = accent ? 2093 : 1560;
+  g.gain.setValueAtTime(0.5, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(time); osc.stop(time + 0.05);
+}
+async function countIn() {
+  if (!countInOn) return true;
+  init(); unlockAudio();
+  let id = ++counting, beat = 60 / bpm, t0 = ctx.currentTime + 0.06;
+  for (let i = 0; i < 4; i++) clickAt(t0 + i * beat, i === 0);
+  say("Count-in • 1 bar");
+  await new Promise((r) => setTimeout(r, (4 * beat + 0.06) * 1000));
+  return counting === id;
+}
+function locateBar(delta) {
+  let total = bars * 16;
+  pos = ((Math.floor(pos / 16) + delta) % bars + bars) % bars * 16;
+  bar = pos / 16;
+  engine?.port.postMessage({ seekTicks: pos * 120 });
+  showStep(pos, songOn ? song[0] : pattern);
+  say("Bar " + (bar + 1) + " of " + bars);
+  if (page === 0) render();
+}
+function returnToZero() {
+  pos = 0; bar = 0;
+  engine?.port.postMessage({ seekTicks: 0 });
+  showStep(0, songOn ? song[0] : pattern);
+  say("Return to zero • Bar 1");
+  if (page === 0) render();
+}
+async function playStart() {
+  stop(); returnToZero();
+  if (!(await countIn())) return;
+  start();
+}
+async function recStart() {
+  stop(); returnToZero(); arm(true);
+  if (!(await countIn())) { arm(false); return; }
+  start();
+}
+function playContinue() {
+  if (running) return;
+  start(true);
+}
+function stopTransport() {
+  counting++; // cancels a count-in in progress
+  if (running) { stop(); say("Stopped at bar " + (Math.floor(pos / 16) + 1) + " • Play continues, Stop again returns to zero"); }
+  else returnToZero();
+}
 function tick(t) {
   let s = pos,
     id = runId;
+  if (clickOn && s % 4 === 0) clickAt(t, s % 16 === 0);
   history.push([t, s]);
   if (history.length > 6) history.shift();
   lanes.forEach((arr,b)=>arr?.[pattern].forEach((row, i) => {
@@ -1305,7 +1436,8 @@ async function start(resume = false) {
   history = [];
   if (!resume) pos = clock = 0;
   next = ctx.currentTime + 0.03;
-  $("play").textContent = "↻ Playing";
+  $("play").textContent = "▶ Playing";
+  drawTransport();
   if (mode === 2) {
     say("Waiting for incoming MIDI clock");
     return;
@@ -1313,7 +1445,8 @@ async function start(resume = false) {
   if (mode === 1) output?.send([250]);
   if (engine) {
     syncEngine();
-    engine.port.postMessage({ start: true, arm: armed, notifyStart: !!engine.reportStart });
+    engine.port.postMessage({ start: true, continue: resume, arm: armed, notifyStart: !!engine.reportStart });
+    drawTransport();
     return;
   }
   schedule();
@@ -1330,6 +1463,7 @@ function stop() {
     output?.send([252]);
   }
   $("play").textContent = "▶ Play";
+  drawTransport();
 }
 function drawPads() {
   range(16).forEach((i) => {
@@ -1375,7 +1509,7 @@ onkeydown = (e) => {
   if (i >= 0) hit(i);
   if (e.code === "Space") {
     e.preventDefault();
-    running ? stop() : start();
+    running ? stopTransport() : playContinue();
   }
 };
 const btn = (name, cmd, cls = "") =>
@@ -1414,6 +1548,7 @@ function render() {
   $("panel").hidden=page===10||page===13
   $("plugrack").hidden=page!==13;if(page===13)plugins()
   $("tempo").textContent=bpm+" BPM"
+  drawTransport();
   document.querySelectorAll("#banks button").forEach((e,i)=>e.classList.toggle("on",i===bank))
 
   let p = pads[selected],
@@ -1427,7 +1562,7 @@ function render() {
     "Kits",
     "MIDI",
     "Mix",
-    "Disk",
+    "Project",
     "Vocals",
     "Video",
     "Blueback",
@@ -1610,6 +1745,7 @@ function render() {
       slider("Quantize %", quant, 0, 100, "quant=x");
   if (page === 7)
     h =
+      projectPanel() +
       row(
         btn("Portable copy", "disk('portable')"),
         btn("Open file", "file('project')"),
@@ -1627,7 +1763,7 @@ function render() {
             btn("Ask Ollama", "disk('suggest')"),
             btn("Apply suggestion", "disk('apply')"),
           )
-        : row(btn("Beat • "+projectName,"disk('name')"),btn("Save in browser","save()"),btn("Recall","recallBrowser()"))+"<p>Browser storage is device-specific. Download a portable copy before clearing site data. Video files stay on this device.</p>") +
+        : "<p>Browser storage is device-specific. Download a portable copy before clearing site data. Video files stay on this device.</p>") +
       "<p>Engine • " +
       (engine ? "AudioWorklet" : "Web Audio") +
       " / " +
@@ -2102,7 +2238,9 @@ let captureModule = null, capturing = 0;
 async function captureNode(channels) {
   if (!ctx.audioWorklet || soundPrefs.lossless === false) return null;
   captureModule ??= ctx.audioWorklet.addModule("data:text/javascript;charset=utf-8," + encodeURIComponent($("capture").textContent));
-  try { await captureModule; } catch (e) { captureModule = null; return null; }
+  try {
+    await Promise.race([captureModule, new Promise((_, reject) => setTimeout(() => reject(Error("capture worklet timeout")), 2500))]);
+  } catch (e) { captureModule = null; return null; }
   let node = new AudioWorkletNode(ctx, "eli-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: channels, channelCountMode: "explicit", channelInterpretation: "speakers", processorOptions: { channels, block: 4096, pool: 48 } });
   node.connect(ctx.destination); // pulls the node; it outputs silence
   return node;
@@ -2157,10 +2295,21 @@ async function openStudioInput(constraints) {
     throw Error("The " + kind + " is already in use.");
   pendingInputs.add(kind);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    if (kind === "microphone") setAudioSession("play-and-record");
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (e) {
+      if (kind !== "microphone" || !["OverconstrainedError", "NotFoundError", "TypeError"].includes(e.name)) throw e;
+      // Phone mics reject exact devices / rates after a route change.
+      // Step down instead of failing the take.
+      try { stream = await navigator.mediaDevices.getUserMedia(captureConstraints({ channelCount: { ideal: 1 } })); }
+      catch { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    }
     studioInputs.set(kind, stream);
     stream.addEventListener("inactive", () => {
       if (studioInputs.get(kind) === stream) studioInputs.delete(kind);
+      if (kind === "microphone") setAudioSession("playback");
     }, {once: true});
     return stream;
   } finally {
@@ -2169,7 +2318,10 @@ async function openStudioInput(constraints) {
 }
 function captureConstraints(extra = {}) {
   let p = !!soundPrefs.processing; // music capture: browser voice processing off unless enabled
-  return { audio: { ...extra, echoCancellation: p, noiseSuppression: p, autoGainControl: p } };
+  // Phone-optimized: mono-friendly, 48 kHz ideal (never exact, so iPhone
+  // route changes cannot over-constrain the mic), no voice processing
+  // pumping the level unless the user turned it on.
+  return { audio: { sampleRate: { ideal: 48000 }, ...extra, echoCancellation: p, noiseSuppression: p, autoGainControl: p } };
 }
 // Round-trip latency in frames: output + base + input estimate + calibration.
 function latencyKey() { return (dev || "default") + "|" + (ctx?.sinkId || "default"); }
@@ -2234,8 +2386,8 @@ async function calibrateLatency(opts = {}) {
     stream?.getTracks().forEach((t) => t.stop());
   }
 }
-function toBuffer(channels) {
-  let b = ctx.createBuffer(channels.length, Math.max(1, channels[0].length), ctx.sampleRate);
+function toBuffer(channels, rate = ctx.sampleRate) {
+  let b = ctx.createBuffer(channels.length, Math.max(1, channels[0].length), rate);
   channels.forEach((c, j) => c.length && b.copyToChannel(c, j));
   return b;
 }
@@ -2535,6 +2687,7 @@ function snapshot(audioRef) {
   return {
     version: 1, mixer:{limit,master,velocity,strips,notes,inChannel,fixed},
     vocals: vocals.map((v) => ({ ...v, id: ids.indexOf(v.id) })),
+    vocalFx, micGain, autoLevel,
     clips,
     beatGain,
     quant,
@@ -2630,6 +2783,10 @@ async function openProject(d) {
   if(settings)({limit,master,velocity,strips,notes,inChannel,fixed}=settings)
   else {limit=16;strips=range(64).map(trackDefaults);notes=range(16).map(i=>36+i)}
   vocals = d.vocals || [];
+  vocalFx = {...defaultVocalFx(), ...(d.vocalFx || {})};
+  for (let k in vocalFx) vocalFx[k] = clamp(+vocalFx[k] || 0, 0, 100);
+  micGain = clamp(+d.micGain || 100, 25, 200);
+  autoLevel = d.autoLevel !== false;
   clips = d.clips || [];
   videoIndex = 0;
   quant = d.quant ?? 100;
@@ -2710,6 +2867,120 @@ async function disk(action) {
     say(e.message);
   }
 }
+// MV-8800-style project system: projects live in browser storage (or the
+// local folder in desktop mode). Switch freely; unsaved work prompts first.
+let projectList = null;
+async function refreshProjects() {
+  try {
+    let keys = await libraryKeys();
+    projectList = keys.filter((k) => String(k).startsWith("beat:"))
+      .map((k) => String(k).slice(5)).sort((a, b) => a.localeCompare(b));
+  } catch { projectList = []; }
+  if (page === 7) render();
+}
+async function confirmDirty(action) {
+  if (!dirty) return true;
+  if (confirm("Save changes to " + projectName + " before " + action + "?")) {
+    await save();
+    return !dirty;
+  }
+  return confirm("Discard unsaved changes to " + projectName + "?");
+}
+function clearSequence() {
+  lanes.forEach((arr) => arr?.forEach((pat) => pat.forEach((row) => row.fill(0))));
+  patterns = lanes[bank];
+  raw = [];
+  song = [0]; songOn = false;
+  pattern = 0; bar = 0; pos = 0;
+}
+async function clearDemo() {
+  if (!confirm("Clear the demo song / sequence? Pads, kit and vocal takes stay.")) return;
+  stop();
+  let savedLanes = structuredClone(lanes), savedSong = [...song];
+  undo = () => { lanes = savedLanes; patterns = lanes[bank]; song = savedSong; syncEngine(); render(); };
+  clearSequence();
+  dirty = true; syncEngine(); render();
+  say("Sequence cleared • empty pattern, ready to record");
+}
+async function loadDemo() {
+  if (!(await confirmDirty("loading the demo song"))) return;
+  stop(); clearSequence(); seedDemo();
+  bpm = 94; bars = 1;
+  dirty = true; syncEngine(); render();
+  say("Demo song loaded • Clear demo empties it");
+}
+async function newProject() {
+  let name = prompt("New project name", "Untitled");
+  if (!name || !/^[A-Za-z0-9 _-]{1,60}$/.test(name)) return;
+  if (!(await confirmDirty("starting a new project"))) return;
+  stop(); backup(); clearSequence();
+  vocals = []; clips = []; videoIndex = 0;
+  bpm = 94; swing = 55; bars = 1; beatGain = 85;
+  vocalFx = defaultVocalFx();
+  projectName = name; cloudBase = null; revision = 0;
+  dirty = true; syncEngine(); drawPads(); render();
+  say("New project • " + name + " • empty, press Save to keep it");
+}
+async function saveAsProject() {
+  let name = prompt("Save project as", projectName + " copy");
+  if (!name || !/^[A-Za-z0-9 _-]{1,60}$/.test(name)) return;
+  projectName = name; cloudBase = null; revision = 0;
+  await save(); refreshProjects(); render();
+}
+async function switchProject(i) {
+  let name = projectList?.[i];
+  if (!name || name === projectName) return;
+  if (!(await confirmDirty("switching projects"))) return;
+  try {
+    stop();
+    let data = await libraryIO("beat:" + name);
+    if (!data) throw Error("Project not found");
+    await openProject(data);
+    projectName = name; dirty = false;
+    render(); say("Project • " + name);
+  } catch (e) { say(e.message); }
+}
+async function duplicateProject(i) {
+  let name = projectList?.[i];
+  if (!name) return;
+  let copy = prompt("Duplicate " + name + " as", name + " copy");
+  if (!copy || !/^[A-Za-z0-9 _-]{1,60}$/.test(copy)) return;
+  let data = await libraryIO("beat:" + name);
+  if (!data) return say("Project not found");
+  await libraryIO("beat:" + copy, data);
+  refreshProjects(); say("Duplicated • " + copy);
+}
+async function deleteProject(i) {
+  let name = projectList?.[i];
+  if (!name || !confirm("Delete project " + name + " from this browser?")) return;
+  await libraryDelete("beat:" + name);
+  if (name === projectName) dirty = true;
+  refreshProjects(); say("Deleted • " + name);
+}
+function projectPanel() {
+  if (projectList === null) refreshProjects();
+  let list = (projectList || []).map((name, i) =>
+    '<div class=projectRow><b>' + (name === projectName ? "▶ " : "") +
+    name.replace(/[<>&"]/g, "") + "</b>" +
+    btn("Load", "switchProject(" + i + ")") +
+    btn("Duplicate", "duplicateProject(" + i + ")") +
+    btn("Delete", "deleteProject(" + i + ")") + "</div>").join("");
+  return (
+    "<h3>Project • " + projectName.replace(/[<>&"]/g, "") + (dirty ? " (unsaved)" : "") + "</h3>" +
+    row(
+      btn("New project", "newProject()"),
+      btn("Clear demo", "clearDemo()"),
+      btn("Demo song", "loadDemo()"),
+    ) +
+    row(
+      btn("Save", "save().then(refreshProjects)"),
+      btn("Save as…", "saveAsProject()"),
+      btn("Rename", "disk('name')"),
+    ) +
+    "<p>Saved projects on this device:</p>" +
+    (list || "<p>No saved projects yet • press Save</p>")
+  );
+}
 function validateImport(d) {
   let bound = (x, a, b) => {
     if (!Number.isFinite(x) || x < a || x > b) throw Error("Invalid parameter");
@@ -2738,6 +3009,8 @@ function validateImport(d) {
     bound(c.duration, 0.033, 7200);
     bound(c.start, 0, 86400);
   }
+  if (d.vocalFx) for (let k of ["reverb", "echo", "doubler", "comp", "tone"]) bound(d.vocalFx[k] ?? 0, 0, 100);
+  if (d.micGain != null) bound(d.micGain, 25, 200);
   for (let v of d.vocals) {
     bound(v.gain, 0, 150);
     bound(v.ms, -1000, 600000);
@@ -2878,7 +3151,7 @@ function syncEngine(engineNode = engine, sentBuffers = sent) {
   });
   engineNode.port.postMessage({
     config: {
-      pads: ps,boost:10**(master/20),stats:engineNode===engine,send:sendNotes&&engineNode===engine,
+      pads: ps,boost:10**(master/20),stats:engineNode===engine,send:sendNotes&&engineNode===engine,click:typeof clickOn!=="undefined"&&clickOn&&engineNode===engine,
       bpm,
       total: chain.length * bars * 1920,
       bars, swing,
@@ -2926,6 +3199,9 @@ let clips = [],
   vocals = [],
   vrec,
   mon = false,
+  monitorFx = false,
+  micGain = 100,
+  autoLevel = true,
   monitor,
   videoIndex = 0,
   proxyURL,
@@ -2953,6 +3229,115 @@ function soundPanel() {
     " • IN input, PRE engine pre-master, BUS after master gain (before soft clip), OUT engine output.</p>"
   );
 }
+// Vocal effects: one section for every take. Dry stems stay dry; Listen
+// mix, WAV/video export, take preview and (optionally) live monitor run
+// through this chain. Works on the live context and OfflineAudioContext.
+const defaultVocalFx = () => ({ reverb: 18, echo: 0, doubler: 0, comp: 45, tone: 70 });
+let vocalFx = defaultVocalFx();
+const VOCAL_PRESETS = {
+  Dry: { reverb: 0, echo: 0, doubler: 0, comp: 0, tone: 100 },
+  Booth: { reverb: 12, echo: 0, doubler: 0, comp: 55, tone: 72 },
+  Plate: { reverb: 48, echo: 8, doubler: 0, comp: 45, tone: 78 },
+  Echo: { reverb: 20, echo: 42, doubler: 0, comp: 40, tone: 70 },
+  Doubler: { reverb: 16, echo: 0, doubler: 55, comp: 50, tone: 74 },
+};
+function vocalPreset(name) {
+  vocalFx = { ...VOCAL_PRESETS[name] };
+  dirty = true;
+  render();
+  say("Vocal effects • " + name);
+}
+function setVocalFx(k, x) { vocalFx[k] = x; dirty = true; }
+function impulse(c, seconds = 1.8) {
+  let rate = c.sampleRate, len = Math.round(rate * seconds),
+    buf = c.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    let d = buf.getChannelData(ch), seed = 22222 + ch * 99991;
+    for (let i = 0; i < len; i++) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      d[i] = (seed / 2147483648 - 1) * Math.exp(-3.2 * i / len);
+    }
+  }
+  return buf;
+}
+function vocalChain(c, dest) {
+  let fx = vocalFx,
+    input = c.createGain(),
+    hp = c.createBiquadFilter(),
+    comp = c.createDynamicsCompressor(),
+    tone = c.createBiquadFilter(),
+    dry = c.createGain();
+  hp.type = "highpass"; hp.frequency.value = 75;
+  comp.threshold.value = -10 - fx.comp * 0.22;
+  comp.ratio.value = 1 + fx.comp / 14;
+  comp.attack.value = 0.003; comp.release.value = 0.18; comp.knee.value = 18;
+  tone.type = "lowpass";
+  tone.frequency.value = 1800 + fx.tone * 90;
+  input.connect(hp).connect(comp).connect(tone).connect(dry).connect(dest);
+  if (fx.reverb > 0) {
+    let send = c.createGain(), verb = c.createConvolver(), wet = c.createGain();
+    send.gain.value = fx.reverb / 100 * 0.85;
+    verb.buffer = impulse(c);
+    wet.gain.value = 0.9;
+    tone.connect(send).connect(verb).connect(wet).connect(dest);
+  }
+  if (fx.echo > 0) {
+    let send = c.createGain(), delay = c.createDelay(2), fb = c.createGain(),
+      damp = c.createBiquadFilter(), wet = c.createGain();
+    delay.delayTime.value = clamp(45 / bpm, 0.08, 1.5); // dotted eighth
+    fb.gain.value = 0.34;
+    damp.type = "lowpass"; damp.frequency.value = 2600;
+    send.gain.value = fx.echo / 100 * 0.8;
+    wet.gain.value = 0.75;
+    tone.connect(send).connect(delay).connect(damp).connect(fb).connect(delay);
+    delay.connect(wet).connect(dest);
+  }
+  if (fx.doubler > 0) {
+    let send = c.createGain(), delay = c.createDelay(0.08), lfo = c.createOscillator(),
+      depth = c.createGain(), wet = c.createGain();
+    delay.delayTime.value = 0.019;
+    lfo.frequency.value = 0.4;
+    depth.gain.value = 0.004;
+    send.gain.value = fx.doubler / 100 * 0.7;
+    wet.gain.value = 0.8;
+    lfo.connect(depth).connect(delay.delayTime);
+    tone.connect(send).connect(delay).connect(wet).connect(dest);
+    lfo.start();
+    if (c.stop) { /* offline renders stop with the context */ }
+  }
+  return input;
+}
+const vocalTail = () =>
+  vocals.some((v) => !v.mute) && (vocalFx.reverb > 0 || vocalFx.echo > 0) ? 2.2 : 0;
+// Phone takes are often quiet or clipped. Auto-level lifts quiet takes to
+// -1 dB peak (max +12 dB) and reports clipping instead of hiding it.
+function autoLevelChannels(channels) {
+  let peak = ELISound.peakOf(channels);
+  if (!autoLevel || !peak) return { peak, scale: 1 };
+  let scale = clamp(0.89 / peak, 0.89, 4);
+  if (Math.abs(scale - 1) > 0.02)
+    for (let c of channels) for (let i = 0; i < c.length; i++) c[i] *= scale;
+  return { peak, scale };
+}
+function vocalFxPanel() {
+  return (
+    "<h3>Vocal effects</h3>" +
+    row(...Object.keys(VOCAL_PRESETS).map((name) => btn(name, "vocalPreset('" + name + "')"))) +
+    "<div class=grid>" +
+    slider("Reverb %", vocalFx.reverb, 0, 100, "setVocalFx('reverb',x)") +
+    slider("Echo %", vocalFx.echo, 0, 100, "setVocalFx('echo',x)") +
+    slider("Doubler %", vocalFx.doubler, 0, 100, "setVocalFx('doubler',x)") +
+    slider("Compression %", vocalFx.comp, 0, 100, "setVocalFx('comp',x)") +
+    slider("Tone %", vocalFx.tone, 0, 100, "setVocalFx('tone',x)") +
+    slider("Mic level %", micGain, 25, 200, "micGain=x") +
+    "</div>" +
+    row(
+      btn(autoLevel ? "Auto-level on" : "Auto-level off", "autoLevel=!autoLevel;render()", autoLevel ? "on" : ""),
+      btn(monitorFx ? "Monitor FX on" : "Monitor FX off", "monitorFx=!monitorFx;render()", monitorFx ? "on" : ""),
+    ) +
+    "<p>Effects print on Listen mix, WAV and video. Stem stays dry. Phone mic: mono, 48 kHz ideal, voice processing off unless enabled below; use headphones with Monitor on.</p>"
+  );
+}
 function studio() {
   return (
     row(
@@ -2969,12 +3354,13 @@ function studio() {
     slider("Beat level", beatGain, 0, 130, "beatGain=x") +
     row(btn("Listen mix", "audMix()"), btn("WAV mix", "mix()")) +
     soundPanel() +
+    vocalFxPanel() +
     vocals
       .map(
         (v, i) =>
           row(
             btn("Take " + (i + 1), "solo(" + i + ")"),
-            btn("Stem", "exportWav(pool[vocals[" + i + "].id],'take-" + i + ".wav')"),
+            btn("Stem (dry)", "exportWav(pool[vocals[" + i + "].id],'take-" + i + ".wav')"),
             btn(
               v.mute ? "Unmute" : "Mute",
               "vocals[" + i + "].mute=!vocals[" + i + "].mute;render()",
@@ -2998,7 +3384,7 @@ function studio() {
 }
 async function inputs() {
   try {
-    let stream = await openStudioInput({ audio: true });
+    let stream = await openStudioInput(captureConstraints({ channelCount: { ideal: 1 } }));
     stream.getTracks().forEach((t) => t.stop());
     devices = (await navigator.mediaDevices.enumerateDevices()).filter(
       (d) => d.kind === "audioinput",
@@ -3018,16 +3404,29 @@ async function vocal(opts = {}) {
   let stream = null;
   try {
     stop();
-    if (!opts.source) stream = await openStudioInput(captureConstraints({ deviceId: dev ? { exact: dev } : undefined }));
+    if (!opts.source) stream = await openStudioInput(captureConstraints({ deviceId: dev ? { exact: dev } : undefined, channelCount: { ideal: 1 } }));
     let nch = stream?.getAudioTracks()[0]?.getSettings?.().channelCount === 1 || opts.mono ? 1 : 2,
       node = await captureNode(nch);
     if (!node) return vocalCompressed(stream);
-    let src = opts.source || ctx.createMediaStreamSource(stream),
+    let raw = opts.source || ctx.createMediaStreamSource(stream),
+      src = ctx.createGain(),
       lat = opts.source && opts.latencyFrames != null ? opts.latencyFrames : latencyFrames(stream),
       fallback = null;
+    src.gain.value = micGain / 100;
+    raw.connect(src);
     if (mon && stream) {
-      monitor = ctx.createMediaStreamSource(stream);
-      monitor.connect(ctx.destination);
+      // Monitor through a limiter at safe level, never raw full-gain mic
+      // straight to the speaker (feedback + clipping on phones).
+      let limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -6; limiter.ratio.value = 20;
+      limiter.attack.value = 0.001; limiter.release.value = 0.1;
+      let monGain = ctx.createGain();
+      monGain.gain.value = 0.7;
+      monitor = { disconnect: () => { try { src.disconnect(monGain); } catch {} } };
+      src.connect(monGain);
+      if (monitorFx) monGain.connect(vocalChain(ctx, limiter));
+      else monGain.connect(limiter);
+      limiter.connect(ctx.destination);
     }
     let cap = startCapture(node, src, nch);
     transportFrame = null;
@@ -3047,10 +3446,12 @@ async function vocal(opts = {}) {
           let zero = transportFrame ?? fallback ?? take.first,
             ms = ((take.first - lat - zero) / ctx.sampleRate) * 1000;
           edgeFades(take.channels);
+          let level = autoLevelChannels(take.channels);
           vocals.push({ id: pool.push(toBuffer(take.channels)) - 1, gain: 85, ms: clamp(ms, -1000, 600000), mute: false });
           lastTake = { first: take.first, zero, lat, ms, drops: take.drops, exact: transportFrame != null };
           dirty = true;
-          say("Vocal take " + vocals.length + " ready • lossless • placed " + ms.toFixed(2) + " ms incl. " + ((lat / ctx.sampleRate) * 1000).toFixed(2) + " ms latency");
+          say("Vocal take " + vocals.length + " ready • lossless • placed " + ms.toFixed(2) + " ms incl. " + ((lat / ctx.sampleRate) * 1000).toFixed(2) + " ms latency" +
+            (level.peak >= 0.99 ? " • CLIPPED, lower Mic level" : level.scale > 1.05 ? " • auto-level +" + (20 * Math.log10(level.scale)).toFixed(1) + " dB" : ""));
         } catch (e) {
           say(e.message);
         }
@@ -3068,12 +3469,24 @@ async function vocal(opts = {}) {
   }
 }
 async function vocalCompressed(stream) {
+  if (!stream) throw Error("Microphone unavailable");
   try {
     let chunks = [],
-      r = (vrec = new MediaRecorder(stream));
+      mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"]
+        .find((m) => window.MediaRecorder?.isTypeSupported?.(m)),
+      r = (vrec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)),
+      latMs = latencyFrames(stream) / ctx.sampleRate * 1000;
     if (mon) {
-      monitor = ctx.createMediaStreamSource(stream);
-      monitor.connect(ctx.destination);
+      let src = ctx.createMediaStreamSource(stream),
+        limiter = ctx.createDynamicsCompressor(), monGain = ctx.createGain();
+      limiter.threshold.value = -6; limiter.ratio.value = 20;
+      limiter.attack.value = 0.001; limiter.release.value = 0.1;
+      monGain.gain.value = 0.7 * micGain / 100;
+      monitor = { disconnect: () => { try { src.disconnect(); } catch {} } };
+      src.connect(monGain);
+      if (monitorFx) monGain.connect(vocalChain(ctx, limiter));
+      else monGain.connect(limiter);
+      limiter.connect(ctx.destination);
     }
     r.ondataavailable = (e) => chunks.push(e.data);
     r.onstop = async () => {
@@ -3082,18 +3495,22 @@ async function vocalCompressed(stream) {
       stop();
       vrec = null;
       try {
-        let buf = await ctx.decodeAudioData(
-          await new Blob(chunks, { type: r.mimeType }).arrayBuffer(),
-        );
-        vocals.push({ id: pool.push(buf) - 1, gain: 85, ms: 0, mute: false });
+        let decoded = await ctx.decodeAudioData(
+            await new Blob(chunks, { type: r.mimeType }).arrayBuffer(),
+          ),
+          channels = range(decoded.numberOfChannels).map((ch) => decoded.getChannelData(ch).slice()),
+          level = autoLevelChannels(channels),
+          buf = toBuffer(channels, decoded.sampleRate);
+        vocals.push({ id: pool.push(buf) - 1, gain: 85, ms: clamp(-latMs, -1000, 600000), mute: false });
         dirty = true;
-        say("Vocal take " + vocals.length + " ready");
+        say("Vocal take " + vocals.length + " ready" +
+          (level.peak >= 0.99 ? " • CLIPPED, lower Mic level" : level.scale > 1.05 ? " • auto-level +" + (20 * Math.log10(level.scale)).toFixed(1) + " dB" : ""));
       } catch (e) {
         say(e.message);
       }
       render();
     };
-    r.start();
+    r.start(250);
     start();
     render();
     say("Recording • Vocals → End take");
@@ -3104,12 +3521,17 @@ async function vocalCompressed(stream) {
     say(e.message);
   }
 }
+let soloVoice = null;
 function solo(i) {
-  let s = ctx.createBufferSource();
+  init();
+  try { soloVoice?.stop(); } catch {}
+  let s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = pool[vocals[i].id];
-  s.connect(ctx.destination);
+  g.gain.value = vocals[i].gain / 100;
+  s.connect(g).connect(vocalChain(ctx, ctx.destination));
   voices.add(s);
-  s.onended = () => voices.delete(s);
+  soloVoice = s;
+  s.onended = () => { voices.delete(s); if (soloVoice === s) soloVoice = null; };
   s.start();
 }
 async function renderAudio(seconds) {
@@ -3121,7 +3543,7 @@ async function renderAudio(seconds) {
         ...vocals
           .filter((v) => !v.mute)
           .map((v) => pool[v.id].duration + v.ms / 1000),
-      );
+      ) + vocalTail();
   if (total > 900) throw Error("Render in sections of 15 minutes or less");
   let rate = exportRate();
   for (let attempt = 0; ; attempt++) {
@@ -3169,13 +3591,14 @@ function renderRest(c, chain, total) {
           t += stepDuration(s);
         }
   }
+  let vocalIn = vocals.some((v) => !v.mute) ? vocalChain(c, c.destination) : null;
   for (let v of vocals)
     if (!v.mute) {
       let s = c.createBufferSource(),
         g = c.createGain();
       s.buffer = pool[v.id];
       g.gain.value = v.gain / 100;
-      s.connect(g).connect(c.destination);
+      s.connect(g).connect(vocalIn);
       s.start(Math.max(0, v.ms / 1000), Math.max(0, -v.ms / 1000));
     }
 }
@@ -3202,6 +3625,14 @@ async function libraryIO(key,value){
  if(value!==undefined&&String(key).startsWith("beat:"))queueMicrotask(()=>{statusSaved=true;updateSaveBadge()})
  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("ELI-studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("library");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
  try{return await new Promise((resolve,reject)=>{const tx=db.transaction("library",value===undefined?"readonly":"readwrite"),s=tx.objectStore("library"),q=value===undefined?s.get(key):s.put(value,key);tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)})}finally{db.close()}
+}
+async function libraryKeys(){
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("ELI-studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("library");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+ try{return await new Promise((resolve,reject)=>{const tx=db.transaction("library","readonly"),q=tx.objectStore("library").getAllKeys();tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)})}finally{db.close()}
+}
+async function libraryDelete(key){
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("ELI-studio",1);r.onupgradeneeded=()=>r.result.createObjectStore("library");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+ try{await new Promise((resolve,reject)=>{const tx=db.transaction("library","readwrite"),q=tx.objectStore("library").delete(key);tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)})}finally{db.close()}
 }
 async function recallBrowser(){try{
  init()
