@@ -222,16 +222,17 @@ try {
   writeFileSync(join(workBadFile, 'assets', '.env'), 'SECRET=1\n')
   assert.throws(() => build(cfBadFile), /disallowed file/i)
 
-  // 6. Lazy modules (plugins.js, plugins/*.json, cloud.js) + paid studio.json Worker-only isolation.
+  // 6. Lazy modules (plugins.js, plugins/*.json, plugins/preview/*.bin, cloud.js) + paid studio.json Worker-only isolation.
   const workPaid = join(tmpRoot, 'paid-pack')
   const cfPaid = join(workPaid, 'cloudflare')
-  mkdirSync(join(workPaid, 'assets', 'plugins'), { recursive: true })
+  mkdirSync(join(workPaid, 'assets', 'plugins', 'preview'), { recursive: true })
   mkdirSync(cfPaid, { recursive: true })
   seedAssets(join(workPaid, 'assets'))
   writeFileSync(join(workPaid, 'assets', 'plugins.js'), 'export const load = () => window.eliAsset("plugins/catalog.json")\n')
   writeFileSync(join(workPaid, 'assets', 'cloud.js'), 'export const workerUrl = import.meta.url\n')
   writeFileSync(join(workPaid, 'assets', 'plugins', 'catalog.json'), JSON.stringify({ packs: ['free', 'studio'] }))
   writeFileSync(join(workPaid, 'assets', 'plugins', 'free.json'), JSON.stringify({ id: 'free', items: [1] }))
+  writeFileSync(join(workPaid, 'assets', 'plugins', 'preview', 'kick.bin'), Buffer.from([0x52, 0x49, 0x46, 0x46, 0x01, 0x02]))
   const paidMarker = 'PAID_STUDIO_PACK_SENTINEL_9f2a'
   const studioJsonContent = JSON.stringify({ id: 'studio', marker: paidMarker })
   writeFileSync(join(workPaid, 'assets', 'plugins', 'studio.json'), studioJsonContent)
@@ -246,6 +247,7 @@ try {
   assert.ok(paidRes.manifestObj['plugins.js'].startsWith('assets/plugins.'), 'plugins.js missing from manifest')
   assert.ok(paidRes.manifestObj['plugins/catalog.json'].startsWith('assets/plugins/catalog.'), 'catalog.json missing from manifest')
   assert.ok(paidRes.manifestObj['plugins/free.json'].startsWith('assets/plugins/free.'), 'free.json missing from manifest')
+  assert.ok(paidRes.manifestObj['plugins/preview/kick.bin'].startsWith('assets/plugins/preview/kick.'), 'preview .bin missing from manifest')
   assert.ok(paidRes.manifestObj['cloud.js'].startsWith('assets/cloud.'), 'cloud.js missing from manifest')
   assert.equal('plugins/studio.json' in paidRes.manifestObj, false, 'paid studio.json must not appear in __ELI_ASSETS__')
 

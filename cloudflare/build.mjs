@@ -11,7 +11,7 @@ const HASHED_ASSET_RE = /^assets\/.+\.[0-9a-f]{8}(?:\.[^./]+)?$/
 const ASSET_REF_RE = /assets\/[A-Za-z0-9_][A-Za-z0-9_./-]*[A-Za-z0-9_]/g
 const DYNAMIC_ASSET_RE = /assets\/(?:[^"'`\s)]+['"]\s*\+|[^"'`\s)]*\$\{)/
 const LEGACY_SKIN_RE = /'url\("assets\/panel'\s*\+\s*([A-Za-z_$][\w$]*)\s*\+\s*'\.webp"\)'/g
-const ALLOWED_ASSET_EXTS = new Set(['.js', '.mjs', '.css', '.json', '.webp', '.png', '.jpg', '.jpeg', '.svg', '.avif', '.woff2', '.txt'])
+const ALLOWED_ASSET_EXTS = new Set(['.js', '.mjs', '.css', '.json', '.bin', '.webp', '.png', '.jpg', '.jpeg', '.svg', '.avif', '.woff2', '.txt'])
 const FORBIDDEN_FILE_RE = /(?:^|\/)(?:\.[^/]+|.*\.map|.*\.sqlite.*|.*\.db(?:-wal|-shm|-journal)?|.*\.pem|.*\.key|studio(?:-pack)?\.json)$/i
 
 // Paid/private assets that must never be exposed in public/ but are copied next to worker.mjs.
