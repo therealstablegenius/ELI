@@ -1,17 +1,56 @@
+# Python
 __pycache__/
 *.pyc
-.env*
+*.pyo
+*.pyd
+.pytest_cache/
 .venv/
+venv/
+
+# Node & Cloudflare
 node_modules/
-ELIProjects/
+.wrangler/
+cloudflare/public/
+cloudflare/studio-pack.json
+cloudflare/wrangler.domain.jsonc
+
+# Packaging & release archives
+dist/
+*.zip
+
+# Secrets & local environment
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+
+# Local runtime databases & ledgers
 *.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Local projects, outbox, receipts & media caches
+ELIProjects/
+Library/
+exports/
+outbox/
+receipts/
 *.pulse
+*.proxy.mp4
 *.wav
 *.mp4
 *.mov
 *.webm
-.DS_Store
+*.mp3
+*.flac
+*.aiff
+*.m4a
+*.ogg
+*.mkv
+*.avi
 
-.wrangler/
-cloudflare/public/
-cloudflare/wrangler.domain.jsonc
+# OS metadata
+.DS_Store
+Thumbs.db
