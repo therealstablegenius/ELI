@@ -95,7 +95,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input
 <button id=rec onclick="arm(!armed)" title="Overdub on/off">◎ Overdub</button>
 <button id=clickBtn onclick="toggleClick()" title="Metronome">Click</button>
 <button id=countBtn onclick="toggleCountIn()" title="One-bar count-in before Rec / Play Start">Count-in</button>
-</div><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button><button onclick="switchTo(14)">Manual</button><button onclick="switchTo(15)">AWS</button><button id=wakeBtn onclick="toggleWake()" title="Keep the screen on while the studio is open">Screen on</button></header>
+</div><button id=demoBtn class=red onclick="startProduction()">■ Stop demo • Start producing</button><button onclick="save()">Save</button><button onclick="switchTo(7)">Project</button><button onclick="switchTo(14)">Manual</button><button onclick="switchTo(15)">AWS</button><button id=wakeBtn onclick="toggleWake()" title="Keep the screen on while the studio is open">Screen on</button></header>
 <nav id=tabs></nav><section><div id=display><article><div id=panel></div><div id=plugrack hidden></div><div id=blue>
 <h3>BLUEBACK　/　VISION MIXER</h3>
 <div id=monitors><div class=feeds><span id=pvlabel>PVW • LOCAL</span><video playsinline muted id=pv></video></div><div class=feeds><span id=pglabel>PGM • LOCAL</span><video playsinline muted id=pg></video></div></div>
@@ -1329,6 +1329,7 @@ function drawTransport() {
   $("play")?.classList.toggle("lit", running);
   $("recBtn")?.classList.toggle("red", armed && running);
   if ($("projName")) $("projName").textContent = projectName + (dirty ? " •" : "");
+  if ($("demoBtn")) $("demoBtn").hidden = !demoActive;
 }
 function toggleClick() {
   clickOn = !clickOn; storeTransport(); drawTransport(); syncEngine();
@@ -1550,6 +1551,7 @@ function render() {
   $("plugrack").hidden=page!==13;if(page===13)plugins()
   $("tempo").textContent=bpm+" BPM"
   drawTransport();
+  if($("demoBtn"))$("demoBtn").hidden=!demoActive;
   document.querySelectorAll("#banks button").forEach((e,i)=>e.classList.toggle("on",i===bank))
 
   let p = pads[selected],

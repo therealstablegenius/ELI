@@ -61,6 +61,7 @@ def check(url, browser):
         expect(p.locator('.pricing')).to_contain_text('$7.99')
         expect(p.locator('.pricing')).to_contain_text('Founder lifetime')
         expect(p.locator('#wakeBtn')).to_be_visible()
+        expect(p.locator('#demoBtn')).to_be_visible()
         p.evaluate('switchTo(14)')
         expect(p.locator('#panel')).to_contain_text('User manual')
         p.evaluate('switchTo(15)')
