@@ -1,10 +1,11 @@
 import {spawnSync} from 'node:child_process'
+import {randomBytes} from 'node:crypto'
 import {createInterface} from 'node:readline/promises'
 import {stdin, stdout} from 'node:process'
 import {Writable} from 'node:stream'
 import {existsSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
-import {customerId, list, restoreKey, stripe} from './worker.mjs'
+import {customerId, epoch, events, list, restoreKey, stripe} from './worker.mjs'
 
 // Default ELI Studio prices in US cents. Setup prompts can override these.
 export const amounts = {month:499, year:3900, lifetime:7900}
@@ -28,6 +29,24 @@ function put(name, value) {
   if (!value) throw new SetupError('Missing ' + name)
   exec(['secret','put',name], value)
   console.log('Saved ' + name)
+}
+
+async function license() {
+  const result = spawnSync(process.execPath, [wrangler,'secret','list','--format','json'], {encoding:'utf8'})
+  if (result.status !== 0) throw new SetupError('Could not check Worker secret names. Confirm this Worker is deployed.')
+  const names = JSON.parse(result.stdout).map(entry => entry.name)
+  if (names.includes('ELI_LICENSE_SECRET')) return
+  console.log('Without a separate license secret, rotating the Stripe key signs everyone out and invalidates restore keys.')
+  if (names.includes('ELI_STRIPE_KEY') && await ask('Adding one now also signs existing buyers out. Type ADD to proceed: ') !== 'ADD')
+    throw new SetupError('Stopped without adding a license secret.')
+  let value = await hidden('Paste a unique random license secret (at least 32 characters), or Enter to generate one')
+  if (!value) {
+    value = randomBytes(32).toString('hex')
+    stdout.write('ELI_LICENSE_SECRET (shown once): ' + value + '\nSave this in your password manager for buyer support.\n')
+    if (await ask('Type SAVED after backing it up: ') !== 'SAVED') throw new SetupError('Stopped before storing the secret.')
+  }
+  if (value.length < 32 || /^(sk|rk)_(test|live)_/.test(value)) throw new SetupError('Use a separate random secret, not a Stripe key.')
+  put('ELI_LICENSE_SECRET',value)
 }
 
 // No command-line keys, echo, terminal history, files or subprocess arguments.
@@ -101,10 +120,9 @@ export async function register(api, url) {
   for await (const endpoint of list(api,'webhook_endpoints',{},/^we_[A-Za-z0-9]+$/)) {
     if (endpoint.url === url) return null
   }
-  const endpoint = await api('webhook_endpoints', {
-    url, 'enabled_events[0]':'checkout.session.completed',
-    'enabled_events[1]':'checkout.session.async_payment_succeeded'
-  })
+  const params = {url}
+  events.forEach((event,index) => { params['enabled_events[' + index + ']'] = event })
+  const endpoint = await api('webhook_endpoints', params)
   if (!endpoint.secret?.startsWith('whsec_')) throw new SetupError('Missing webhook signing secret.')
   return endpoint.secret
 }
@@ -126,9 +144,17 @@ export async function matches(api, target) {
   return customers
 }
 
-async function support(target) {
+export async function revoke(api,c) {
+  if (!customerId.test(c.id)) throw new SetupError('Invalid customer ID')
+  const version = String(Number(epoch(c)) + 1)
+  await api('customers/' + c.id, {'metadata[eli_key_epoch]':version})
+}
+
+async function support(target, command) {
+  if (command === 'revoke' && !customerId.test(target)) throw new SetupError('Revoke requires a customer ID.')
   const key = await getKey()
-  const customers = await matches((...args) => stripe(key,...args), target)
+  const api = (...args) => stripe(key,...args)
+  const customers = await matches(api, target)
   if (!customers.length) throw new SetupError('No matching customer. Check the spelling and Stripe mode.')
   let id = target
   if (!customerId.test(target)) {
@@ -136,8 +162,17 @@ async function support(target) {
     id = await ask('After verifying the buyer, paste their customer ID: ')
     if (!customers.some(c => c.id === id)) throw new SetupError('Customer not in the list.')
   }
-  const custom = await hidden('Optional ELI_LICENSE_SECRET, or press Enter for default')
-  console.log('Private restore key, share only with the verified buyer:', await restoreKey({ELI_STRIPE_KEY:key, ELI_LICENSE_SECRET:custom}, id))
+  const c = customers.find(c => c.id === id)
+  console.log('Customer:', c.id, 'livemode:', c.livemode)
+  if (command === 'revoke') {
+    if (await ask('Invalidate this customer’s restore key and sign out all devices? Type REVOKE: ') === 'REVOKE') {
+      await revoke(api,c)
+      console.log('Access keys revoked. Billing is unchanged.')
+    }
+    return
+  }
+  const custom = await hidden('ELI_LICENSE_SECRET from your password manager, or Enter only for legacy fallback')
+  console.log('Private restore key, share only with the verified buyer:', await restoreKey({ELI_STRIPE_KEY:key, ELI_LICENSE_SECRET:custom}, id, epoch(c)))
 }
 
 async function setupProducts() {
@@ -150,13 +185,17 @@ async function setupProducts() {
     prices[plan] = answer ? Number(answer) : cents
     if (prices[plan] < 50) throw new SetupError('Use at least 50 cents.')
   }
-  const site = await ask('Optional: your ELI HTTPS site for lifetime webhooks, or press Enter to skip: ')
+  const trial = await ask('Monthly/yearly trial days per customer (card required), 0 to disable [7]: ') || '7'
+  if (!/^\d{1,3}$/.test(trial) || Number(trial) > 730) throw new SetupError('Trial days must be 0 to 730.')
+  const site = await ask('Your ELI HTTPS site for lifetime webhooks, or Enter to skip (lifetime requires a webhook): ')
   const url = site && webhookURL(site)
-  console.log('US cents:', prices, 'Webhook:', url || 'unchanged')
+  console.log('US cents:', prices, 'Trial days:',trial, 'Webhook:', url || 'unchanged')
   if (await ask('Create or reuse Stripe prices and connect eli-v53-studio? Type CONNECT: ') !== 'CONNECT') return
+  await license()
   const ids = await products(api, prices)
   for (const [name, value] of Object.entries(ids)) console.log(name + ': ' + value)
   for (const [name, value] of Object.entries(ids)) put(name, value)
+  put('ELI_TRIAL_DAYS',trial)
   put('ELI_STRIPE_KEY', key)
   if (url) {
     const secret = await register(api, url)
@@ -166,9 +205,10 @@ async function setupProducts() {
 }
 
 async function main([command, target, ...extra]) {
-  if (extra.length || (command !== 'key' && target) || ![undefined,'billing','key','products'].includes(command))
-    throw new SetupError('Use setup.mjs [billing|products|key <customer ID or email>]. Never pass secrets as arguments.')
-  if (command === 'key') return support(target || await ask('Customer ID or email: '))
+  const isSupport = ['key','revoke'].includes(command)
+  if (extra.length || (!isSupport && target) || ![undefined,'billing','key','revoke','products'].includes(command))
+    throw new SetupError('Use setup.mjs [billing|products|key <customer ID or email>|revoke <customer ID>]. Never pass secrets as arguments.')
+  if (isSupport) return support(target || await ask('Customer ID or email: '), command)
   if (!existsSync('public/index.html')) throw new SetupError('Extract the entire Cloudflare package or run npm run build first.')
   exec(['deploy','--dry-run'])
   if (!process.env.CLOUDFLARE_API_TOKEN) exec(['login'])
@@ -179,6 +219,7 @@ async function main([command, target, ...extra]) {
       const price = await ask('Recurring monthly Stripe price ID: ')
       if (!priceId.test(price)) throw new SetupError('Expected a Stripe price ID.')
       const key = await getKey()
+      await license()
       put('ELI_STRIPE_PRICE', price)
       put('ELI_STRIPE_KEY', key)
       return
