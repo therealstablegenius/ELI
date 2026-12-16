@@ -36,7 +36,7 @@
 .jacket img{display:block;width:100%;height:auto;border-radius:inherit;outline:1px solid #ffffff24;outline-offset:-1px}
 #sleeve figcaption{position:absolute;top:calc(100% + 17px);width:100%;gap:17px;color:#d0baa1;font:500 10px/1.2 monospace;letter-spacing:2px}
 .stamp{flex:1;border-bottom:1px solid #c9ae834d}
-.fast{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding:clamp(18px,4.1vh,44px) 0}
+.fast{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);padding:clamp(18px,4.1vh,44px) 0}
 #sleeve .fast button{font-size:clamp(16px,1.35vw,21px);text-align:left;justify-content:start;gap:1.15em;border:0;border-radius:0;padding:10px 10%;position:relative}
 #sleeve .fast button:first-child{padding-left:0}
 #sleeve .fast button+button{border-left:1px solid var(--line)}
@@ -100,3 +100,5 @@
 .founder{font-size:14px;line-height:1.5;color:#e6ddcf;margin:16px 0 0}
 .trust{max-width:980px;color:var(--dim);font-size:14px;line-height:1.6;margin:22px 0 0}
 @media(max-width:760px){.tiers{grid-template-columns:1fr}.tier{padding:20px}}
+
+@media(max-width:760px){.fast{grid-template-columns:repeat(3,1fr);row-gap:14px}}

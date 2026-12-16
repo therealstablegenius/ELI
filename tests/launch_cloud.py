@@ -66,6 +66,12 @@ def check(url, browser):
         p.evaluate('switchTo(15)')
         expect(p.locator('#panel')).to_contain_text('Amazon Transcribe')
         expect(p.locator('#panel')).to_contain_text('Cognito')
+        p.evaluate('savePlace()')
+        place=p.evaluate("JSON.parse(localStorage.eliPlace)")
+        assert place['page']==15, place
+        p.reload()
+        p.wait_for_timeout(800)
+        expect(p.locator('#panel')).to_contain_text('Amazon Transcribe')
         assert p.locator('.jacket img').evaluate('x=>x.complete && x.naturalWidth>0')
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
         return p
