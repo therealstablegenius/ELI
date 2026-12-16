@@ -1,0 +1,1205 @@
+{
+ "version": 1,
+ "plugins": [
+  {
+   "id": "bedrock-808",
+   "name": "Bedrock 808",
+   "category": "808 & sub",
+   "kind": "instrument",
+   "tier": "free",
+   "desc": "Long, round 808 with a gentle drop into pitch.",
+   "tags": [
+    "808",
+    "sub",
+    "long"
+   ]
+  },
+  {
+   "id": "knock-808",
+   "name": "Knock 808",
+   "category": "808 & sub",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Short punchy 808 with a hard click on top.",
+   "tags": [
+    "808",
+    "punch"
+   ]
+  },
+  {
+   "id": "glide-808",
+   "name": "Glide 808",
+   "category": "808 & sub",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Slides down an octave into the note for trap-style slides.",
+   "tags": [
+    "808",
+    "slide"
+   ]
+  },
+  {
+   "id": "rumble-sub",
+   "name": "Rumble Sub",
+   "category": "808 & sub",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Clean sustained sine sub, no click.",
+   "tags": [
+    "sub",
+    "clean"
+   ]
+  },
+  {
+   "id": "grit-808",
+   "name": "Grit 808",
+   "category": "808 & sub",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Heavily driven 808 that cuts through small speakers.",
+   "tags": [
+    "808",
+    "distorted"
+   ]
+  },
+  {
+   "id": "pulse-sub",
+   "name": "Pulse Sub",
+   "category": "808 & sub",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Square-core sub, filtered so it reads as a bass on laptops.",
+   "tags": [
+    "sub",
+    "square"
+   ]
+  },
+  {
+   "id": "acid-line",
+   "name": "Acid Line",
+   "category": "Synth bass",
+   "kind": "instrument",
+   "tier": "free",
+   "desc": "Resonant saw bass with a squelchy filter envelope.",
+   "tags": [
+    "acid",
+    "resonant"
+   ]
+  },
+  {
+   "id": "reese-drift",
+   "name": "Reese Drift",
+   "category": "Synth bass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Two detuned saws beating against each other, low-passed.",
+   "tags": [
+    "reese",
+    "dnb"
+   ]
+  },
+  {
+   "id": "rubber-bass",
+   "name": "Rubber Bass",
+   "category": "Synth bass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Square bass with a round, bouncy filter pluck.",
+   "tags": [
+    "funk",
+    "square"
+   ]
+  },
+  {
+   "id": "fm-growl-bass",
+   "name": "FM Growl Bass",
+   "category": "Synth bass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Gritty FM bass whose bite fades into a round tail.",
+   "tags": [
+    "fm",
+    "growl"
+   ]
+  },
+  {
+   "id": "wobble-lump",
+   "name": "Wobble Lump",
+   "category": "Synth bass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Low-passed saw stack with an LFO on the filter.",
+   "tags": [
+    "wobble",
+    "lfo"
+   ]
+  },
+  {
+   "id": "pluck-bass",
+   "name": "String Bass Pluck",
+   "category": "Synth bass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Plucked-string bass with a short woody body.",
+   "tags": [
+    "plucked",
+    "upright"
+   ]
+  },
+  {
+   "id": "tine-ep",
+   "name": "Tine EP",
+   "category": "Keys & EP",
+   "kind": "instrument",
+   "tier": "free",
+   "desc": "Bell-tined electric piano with a soft tremolo.",
+   "tags": [
+    "ep",
+    "rhodes-style"
+   ]
+  },
+  {
+   "id": "velvet-ep",
+   "name": "Velvet EP",
+   "category": "Keys & EP",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Darker, rounder EP with a slow chorus shimmer.",
+   "tags": [
+    "ep",
+    "mellow"
+   ]
+  },
+  {
+   "id": "reed-keys",
+   "name": "Reed Keys",
+   "category": "Keys & EP",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Reedy, slightly growly electric keys with odd harmonics.",
+   "tags": [
+    "reed",
+    "keys"
+   ]
+  },
+  {
+   "id": "snap-keys",
+   "name": "Snap Keys",
+   "category": "Keys & EP",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Bright, percussive keyboard with a snappy attack.",
+   "tags": [
+    "clavinet-style",
+    "funk"
+   ]
+  },
+  {
+   "id": "glass-piano",
+   "name": "Glass Piano",
+   "category": "Keys & EP",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Additive piano-like tone with glassy upper partials.",
+   "tags": [
+    "piano",
+    "glassy"
+   ]
+  },
+  {
+   "id": "felt-keys",
+   "name": "Felt Keys",
+   "category": "Keys & EP",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Soft, muted triangle keys for lo-fi chords.",
+   "tags": [
+    "lofi",
+    "soft"
+   ]
+  },
+  {
+   "id": "drawbar-full",
+   "name": "Drawbar Full",
+   "category": "Organ",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "All the main drawbars out: a big bright organ.",
+   "tags": [
+    "organ",
+    "full"
+   ]
+  },
+  {
+   "id": "gospel-perc",
+   "name": "Gospel Perc",
+   "category": "Organ",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Percussive organ with a third-harmonic ping.",
+   "tags": [
+    "organ",
+    "percussion"
+   ]
+  },
+  {
+   "id": "jazz-soft",
+   "name": "Jazz Soft Organ",
+   "category": "Organ",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Mellow first-three-drawbar tone for comping.",
+   "tags": [
+    "organ",
+    "mellow"
+   ]
+  },
+  {
+   "id": "reed-organ",
+   "name": "Reed Organ",
+   "category": "Organ",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Odd-harmonic, hollow pump-organ voice.",
+   "tags": [
+    "organ",
+    "hollow"
+   ]
+  },
+  {
+   "id": "cathedral-pipes",
+   "name": "Cathedral Pipes",
+   "category": "Organ",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Slow-speaking full pipe registration with long release.",
+   "tags": [
+    "organ",
+    "pipes"
+   ]
+  },
+  {
+   "id": "nylon-pluck",
+   "name": "Nylon Pluck",
+   "category": "Pluck",
+   "kind": "instrument",
+   "tier": "free",
+   "desc": "Warm plucked nylon-string tone.",
+   "tags": [
+    "guitar-style",
+    "warm"
+   ]
+  },
+  {
+   "id": "steel-pluck",
+   "name": "Steel Pluck",
+   "category": "Pluck",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Bright, ringing steel-string pluck.",
+   "tags": [
+    "guitar-style",
+    "bright"
+   ]
+  },
+  {
+   "id": "harp-pluck",
+   "name": "Harp Pluck",
+   "category": "Pluck",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Soft, long harp-like string.",
+   "tags": [
+    "harp",
+    "soft"
+   ]
+  },
+  {
+   "id": "silk-string",
+   "name": "Silk String",
+   "category": "Pluck",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Detuned twin strings with a shimmering chorus.",
+   "tags": [
+    "pluck",
+    "chorus"
+   ]
+  },
+  {
+   "id": "muted-pluck",
+   "name": "Muted Pluck",
+   "category": "Pluck",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Palm-muted, very short string thump.",
+   "tags": [
+    "muted",
+    "short"
+   ]
+  },
+  {
+   "id": "synth-pluck",
+   "name": "Synth Pluck",
+   "category": "Pluck",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Classic short saw pluck with a fast filter snap.",
+   "tags": [
+    "pluck",
+    "edm"
+   ]
+  },
+  {
+   "id": "saw-lead",
+   "name": "Saw Lead",
+   "category": "Lead",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Fat unison saw lead with vibrato.",
+   "tags": [
+    "lead",
+    "saw"
+   ]
+  },
+  {
+   "id": "square-lead",
+   "name": "Square Lead",
+   "category": "Lead",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Hollow square lead, a little nasal.",
+   "tags": [
+    "lead",
+    "square"
+   ]
+  },
+  {
+   "id": "bright-hook",
+   "name": "Bright Hook",
+   "category": "Lead",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Cutting wavetable lead that morphs from pulse to buzz.",
+   "tags": [
+    "lead",
+    "wavetable"
+   ]
+  },
+  {
+   "id": "whistle-lead",
+   "name": "Whistle Lead",
+   "category": "Lead",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Pure, breathy whistle tone with delayed vibrato.",
+   "tags": [
+    "lead",
+    "whistle"
+   ]
+  },
+  {
+   "id": "fm-lead",
+   "name": "FM Lead",
+   "category": "Lead",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Metallic FM lead with a bright, sustaining edge.",
+   "tags": [
+    "lead",
+    "fm"
+   ]
+  },
+  {
+   "id": "chip-lead",
+   "name": "Chip Lead",
+   "category": "Lead",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Thin 12.5% pulse lead for 8-bit melodies.",
+   "tags": [
+    "chiptune",
+    "pulse"
+   ]
+  },
+  {
+   "id": "warm-pad",
+   "name": "Warm Pad",
+   "category": "Pad",
+   "kind": "instrument",
+   "tier": "free",
+   "desc": "Slow-blooming detuned saw pad, softly filtered.",
+   "tags": [
+    "pad",
+    "warm"
+   ]
+  },
+  {
+   "id": "air-pad",
+   "name": "Air Pad",
+   "category": "Pad",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Breathy glass wavetable pad with a slow morph.",
+   "tags": [
+    "pad",
+    "airy"
+   ]
+  },
+  {
+   "id": "vowel-pad",
+   "name": "Vowel Pad",
+   "category": "Pad",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Choir-like pad that moves between \"ah\" and \"oh\" vowels.",
+   "tags": [
+    "pad",
+    "vocal"
+   ]
+  },
+  {
+   "id": "dark-drone",
+   "name": "Dark Drone",
+   "category": "Pad",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Low, brooding pad with slow filter breathing.",
+   "tags": [
+    "pad",
+    "dark",
+    "cinematic"
+   ]
+  },
+  {
+   "id": "shimmer-pad",
+   "name": "Shimmer Pad",
+   "category": "Pad",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Additive pad of octave partials with a slow beating shimmer.",
+   "tags": [
+    "pad",
+    "bright"
+   ]
+  },
+  {
+   "id": "synth-strings",
+   "name": "Synth Strings",
+   "category": "Strings & brass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Lush ensemble of detuned saws with slow bow attack.",
+   "tags": [
+    "strings",
+    "ensemble"
+   ]
+  },
+  {
+   "id": "pizz-strings",
+   "name": "Pizz Strings",
+   "category": "Strings & brass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Pizzicato-style short bowed-string pluck.",
+   "tags": [
+    "strings",
+    "pizzicato"
+   ]
+  },
+  {
+   "id": "brass-stab",
+   "name": "Brass Stab",
+   "category": "Strings & brass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Punchy synth brass stab with a filter swell.",
+   "tags": [
+    "brass",
+    "stab"
+   ]
+  },
+  {
+   "id": "soft-horn",
+   "name": "Soft Horn",
+   "category": "Strings & brass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Mellow FM horn with breath-like brightening.",
+   "tags": [
+    "brass",
+    "horn"
+   ]
+  },
+  {
+   "id": "bowed-low",
+   "name": "Bowed Low",
+   "category": "Strings & brass",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Dark bowed cello-like tone with rosin noise.",
+   "tags": [
+    "strings",
+    "low"
+   ]
+  },
+  {
+   "id": "tubular-bell",
+   "name": "Tubular Bell",
+   "category": "Bells & mallets",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Long, inharmonic tubular chime.",
+   "tags": [
+    "bell",
+    "chime"
+   ]
+  },
+  {
+   "id": "music-box",
+   "name": "Music Box",
+   "category": "Bells & mallets",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Tiny metal comb, bright and twinkly.",
+   "tags": [
+    "bell",
+    "cute"
+   ]
+  },
+  {
+   "id": "marimba-wood",
+   "name": "Marimba Wood",
+   "category": "Bells & mallets",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Woody bar with a strong fourth-harmonic overtone.",
+   "tags": [
+    "mallet",
+    "wood"
+   ]
+  },
+  {
+   "id": "vibes-tremolo",
+   "name": "Vibes Tremolo",
+   "category": "Bells & mallets",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Metal bars with a spinning tremolo.",
+   "tags": [
+    "mallet",
+    "vibraphone-style"
+   ]
+  },
+  {
+   "id": "kalimba-tine",
+   "name": "Kalimba Tine",
+   "category": "Bells & mallets",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Thumb-piano tine with a buzzy pluck.",
+   "tags": [
+    "mallet",
+    "thumb piano"
+   ]
+  },
+  {
+   "id": "glock-sparkle",
+   "name": "Glock Sparkle",
+   "category": "Bells & mallets",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "High, glittery glockenspiel-like bar.",
+   "tags": [
+    "mallet",
+    "bright"
+   ]
+  },
+  {
+   "id": "noise-riser",
+   "name": "Noise Riser",
+   "category": "FX & risers",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "White-noise build with a rising band and pitch.",
+   "tags": [
+    "riser",
+    "build"
+   ]
+  },
+  {
+   "id": "downlifter",
+   "name": "Downlifter",
+   "category": "FX & risers",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Falling noise and tone that empties the mix.",
+   "tags": [
+    "fall",
+    "transition"
+   ]
+  },
+  {
+   "id": "impact-boom",
+   "name": "Impact Boom",
+   "category": "FX & risers",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Cinematic hit: sub drop, crack and a long tail.",
+   "tags": [
+    "impact",
+    "hit"
+   ]
+  },
+  {
+   "id": "laser-zap",
+   "name": "Laser Zap",
+   "category": "FX & risers",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Quick pitch-dive zap for ear candy.",
+   "tags": [
+    "zap",
+    "retro"
+   ]
+  },
+  {
+   "id": "reverse-swell",
+   "name": "Reverse Swell",
+   "category": "FX & risers",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Chord swell that grows and cuts off like a reversed hit.",
+   "tags": [
+    "swell",
+    "reverse"
+   ]
+  },
+  {
+   "id": "tight-kit",
+   "name": "Tight Kit",
+   "category": "Drum kit",
+   "kind": "instrument",
+   "tier": "free",
+   "desc": "Crisp, short modern kit: dry kick, cracking snare, ticking hats.",
+   "tags": [
+    "drums",
+    "kit",
+    "crisp"
+   ]
+  },
+  {
+   "id": "boom-kit",
+   "name": "Boom Kit",
+   "category": "Drum kit",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Long-decay electronic kit with a deep pitched kick.",
+   "tags": [
+    "drums",
+    "kit",
+    "808-style"
+   ]
+  },
+  {
+   "id": "dusty-kit",
+   "name": "Dusty Kit",
+   "category": "Drum kit",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Muffled, saturated kit for boom-bap and lo-fi.",
+   "tags": [
+    "drums",
+    "kit",
+    "lofi"
+   ]
+  },
+  {
+   "id": "metal-kit",
+   "name": "Metal Works Kit",
+   "category": "Drum kit",
+   "kind": "instrument",
+   "tier": "studio",
+   "desc": "Industrial kit with clanging metallic tones.",
+   "tags": [
+    "drums",
+    "kit",
+    "industrial"
+   ]
+  },
+  {
+   "id": "small-room",
+   "name": "Small Room",
+   "category": "Reverb",
+   "kind": "effect",
+   "tier": "free",
+   "desc": "Short, natural room ambience.",
+   "tags": [
+    "room",
+    "short"
+   ]
+  },
+  {
+   "id": "bright-plate",
+   "name": "Bright Plate",
+   "category": "Reverb",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Dense, bright plate-style reverb for vocals and snares.",
+   "tags": [
+    "plate",
+    "bright"
+   ]
+  },
+  {
+   "id": "long-hall",
+   "name": "Long Hall",
+   "category": "Reverb",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Big, slow hall with a soft rolled-off tail.",
+   "tags": [
+    "hall",
+    "long"
+   ]
+  },
+  {
+   "id": "dark-chamber",
+   "name": "Dark Chamber",
+   "category": "Reverb",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Woolly, heavily damped chamber.",
+   "tags": [
+    "chamber",
+    "dark"
+   ]
+  },
+  {
+   "id": "gated-verb",
+   "name": "Gated Verb",
+   "category": "Reverb",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Flat, abruptly cut reverb for big 80s-style drums.",
+   "tags": [
+    "gated",
+    "drums"
+   ]
+  },
+  {
+   "id": "reverse-bloom",
+   "name": "Reverse Bloom",
+   "category": "Reverb",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Reversed reverb that swells up into every hit.",
+   "tags": [
+    "reverse",
+    "swell"
+   ]
+  },
+  {
+   "id": "quarter-echo",
+   "name": "Quarter Echo",
+   "category": "Delay",
+   "kind": "effect",
+   "tier": "free",
+   "desc": "Tempo-synced quarter-note echo.",
+   "tags": [
+    "echo",
+    "sync"
+   ]
+  },
+  {
+   "id": "ping-pong",
+   "name": "Ping Pong",
+   "category": "Delay",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Stereo echo bouncing left and right on 8th notes.",
+   "tags": [
+    "stereo",
+    "sync"
+   ]
+  },
+  {
+   "id": "tape-echo",
+   "name": "Tape Echo",
+   "category": "Delay",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Warm, wobbling echo that darkens with every repeat.",
+   "tags": [
+    "tape",
+    "warm"
+   ]
+  },
+  {
+   "id": "slapback",
+   "name": "Slapback",
+   "category": "Delay",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Single short slap for rockabilly-style thickening.",
+   "tags": [
+    "slap",
+    "short"
+   ]
+  },
+  {
+   "id": "dotted-dub",
+   "name": "Dotted Dub",
+   "category": "Delay",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Dotted-8th echo with a dark, swampy feedback filter.",
+   "tags": [
+    "dub",
+    "sync"
+   ]
+  },
+  {
+   "id": "wide-chorus",
+   "name": "Wide Chorus",
+   "category": "Modulation",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Classic stereo chorus for thickening.",
+   "tags": [
+    "chorus"
+   ]
+  },
+  {
+   "id": "jet-flanger",
+   "name": "Jet Flanger",
+   "category": "Modulation",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Swooshing resonant flanger.",
+   "tags": [
+    "flanger"
+   ]
+  },
+  {
+   "id": "phaser-swirl",
+   "name": "Phaser Swirl",
+   "category": "Modulation",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Six-stage swirling phaser.",
+   "tags": [
+    "phaser"
+   ]
+  },
+  {
+   "id": "vibrato-wobble",
+   "name": "Vibrato Wobble",
+   "category": "Modulation",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Pure pitch wobble, fully wet.",
+   "tags": [
+    "vibrato",
+    "wobble"
+   ]
+  },
+  {
+   "id": "tri-ensemble",
+   "name": "Tri Ensemble",
+   "category": "Modulation",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Three-voice ensemble with layered slow and fast motion.",
+   "tags": [
+    "ensemble",
+    "lush"
+   ]
+  },
+  {
+   "id": "warm-lowpass",
+   "name": "Warm Low Pass",
+   "category": "Filter",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Gentle resonant low pass to tuck sounds back.",
+   "tags": [
+    "lowpass"
+   ]
+  },
+  {
+   "id": "thin-highpass",
+   "name": "Thin High Pass",
+   "category": "Filter",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Removes lows to thin out a sound.",
+   "tags": [
+    "highpass"
+   ]
+  },
+  {
+   "id": "phone-band",
+   "name": "Phone Band",
+   "category": "Filter",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Narrow band-pass like a small speaker or phone.",
+   "tags": [
+    "telephone",
+    "bandpass"
+   ]
+  },
+  {
+   "id": "auto-wah",
+   "name": "Auto Wah",
+   "category": "Filter",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "LFO-swept resonant band filter.",
+   "tags": [
+    "wah",
+    "lfo"
+   ]
+  },
+  {
+   "id": "filter-gate",
+   "name": "Filter Gate",
+   "category": "Filter",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Tempo-synced chopping low pass for rhythmic movement.",
+   "tags": [
+    "gate",
+    "sync"
+   ]
+  },
+  {
+   "id": "tube-warmth",
+   "name": "Tube Warmth",
+   "category": "Saturation & lo-fi",
+   "kind": "effect",
+   "tier": "free",
+   "desc": "Asymmetric soft saturation that adds even harmonics.",
+   "tags": [
+    "saturation",
+    "warm"
+   ]
+  },
+  {
+   "id": "hard-clip",
+   "name": "Hard Clip",
+   "category": "Saturation & lo-fi",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Aggressive hard clipper for loud, square edges.",
+   "tags": [
+    "clip",
+    "loud"
+   ]
+  },
+  {
+   "id": "wavefolder",
+   "name": "Wavefolder",
+   "category": "Saturation & lo-fi",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Folds peaks back on themselves for metallic overtones.",
+   "tags": [
+    "fold",
+    "metallic"
+   ]
+  },
+  {
+   "id": "bitcrusher",
+   "name": "Bitcrusher",
+   "category": "Saturation & lo-fi",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Reduces bit depth for crunchy digital grit.",
+   "tags": [
+    "bitcrush",
+    "digital"
+   ]
+  },
+  {
+   "id": "cassette-lofi",
+   "name": "Cassette Lo-fi",
+   "category": "Saturation & lo-fi",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Worn tape: wow, flutter, hiss and rolled-off highs.",
+   "tags": [
+    "tape",
+    "lofi"
+   ]
+  },
+  {
+   "id": "vinyl-crackle",
+   "name": "Vinyl Crackle",
+   "category": "Saturation & lo-fi",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Record crackle, dust and narrowed bandwidth.",
+   "tags": [
+    "vinyl",
+    "lofi"
+   ]
+  },
+  {
+   "id": "glue-comp",
+   "name": "Glue Compressor",
+   "category": "Dynamics",
+   "kind": "effect",
+   "tier": "free",
+   "desc": "Gentle bus compressor that holds a mix together.",
+   "tags": [
+    "compressor",
+    "bus"
+   ]
+  },
+  {
+   "id": "brickwall",
+   "name": "Brickwall Limiter",
+   "category": "Dynamics",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Fast, hard limiter to raise loudness safely.",
+   "tags": [
+    "limiter",
+    "loud"
+   ]
+  },
+  {
+   "id": "punch-shaper",
+   "name": "Punch Shaper",
+   "category": "Dynamics",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Slow-attack compression that exaggerates transients.",
+   "tags": [
+    "transient",
+    "punch"
+   ]
+  },
+  {
+   "id": "sidechain-pump",
+   "name": "Sidechain Pump",
+   "category": "Dynamics",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Tempo-synced ducking that breathes on every beat.",
+   "tags": [
+    "pump",
+    "sync"
+   ]
+  },
+  {
+   "id": "smile-eq",
+   "name": "Smile EQ",
+   "category": "EQ",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Bass and treble lift with a slightly scooped middle.",
+   "tags": [
+    "eq",
+    "loudness"
+   ]
+  },
+  {
+   "id": "vocal-presence",
+   "name": "Vocal Presence",
+   "category": "EQ",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Low cut, boxiness cut and a presence lift for voices.",
+   "tags": [
+    "eq",
+    "vocal"
+   ]
+  },
+  {
+   "id": "low-end-focus",
+   "name": "Low End Focus",
+   "category": "EQ",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Tightens bass: rumble cut, punch boost, mud cut.",
+   "tags": [
+    "eq",
+    "bass"
+   ]
+  },
+  {
+   "id": "tremolo",
+   "name": "Tremolo",
+   "category": "Tremolo & pan",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Volume pulsing, smooth or choppy.",
+   "tags": [
+    "tremolo"
+   ]
+  },
+  {
+   "id": "auto-pan",
+   "name": "Auto Pan",
+   "category": "Tremolo & pan",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Tempo-synced left-right panning.",
+   "tags": [
+    "pan",
+    "sync"
+   ]
+  },
+  {
+   "id": "stereo-widener",
+   "name": "Stereo Widener",
+   "category": "Stereo",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Widens stereo sources and adds width to mono with a short decorrelated side.",
+   "tags": [
+    "width",
+    "stereo"
+   ]
+  },
+  {
+   "id": "octave-down",
+   "name": "Octave Down",
+   "category": "Pitch & tape",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Resamples the pad down in pitch, slower and heavier.",
+   "tags": [
+    "pitch",
+    "pad only"
+   ]
+  },
+  {
+   "id": "chipmunk-up",
+   "name": "Chipmunk Up",
+   "category": "Pitch & tape",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Resamples the pad up in pitch and speed.",
+   "tags": [
+    "pitch",
+    "pad only"
+   ]
+  },
+  {
+   "id": "tape-stop",
+   "name": "Tape Stop",
+   "category": "Pitch & tape",
+   "kind": "effect",
+   "tier": "studio",
+   "desc": "Slows the end of the pad to a halt like a stopping deck.",
+   "tags": [
+    "tape stop",
+    "pad only"
+   ]
+  }
+ ]
+}
