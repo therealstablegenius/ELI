@@ -158,6 +158,34 @@ def check(url, browser):
     assert iphone.evaluate('patterns.flat(2).every(v => v === 0)')
     iphone.evaluate('loadDemo()')
     iphone.wait_for_function('patterns.flat(2).some(v => v > 0)', timeout=5000)
+    # One-tap stop demo / start producing, and video ingest.
+    iphone.locator('#tabs button').first.tap()
+    assert 'Stop demo' in iphone.locator('body').inner_text()
+    iphone.evaluate('startProduction()')
+    assert iphone.evaluate('demoActive === false && patterns.flat(2).every(v => v === 0) && running === false')
+    ingest = iphone.evaluate('''async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64; canvas.height = 64;
+      const g = canvas.getContext('2d');
+      const rec = new MediaRecorder(canvas.captureStream(10), {mimeType: 'video/webm'});
+      const chunks = [];
+      rec.ondataavailable = (e) => chunks.push(e.data);
+      const done = new Promise((r) => rec.onstop = r);
+      rec.start();
+      for (let i = 0; i < 5; i++) {
+        g.fillStyle = i % 2 ? 'red' : 'blue';
+        g.fillRect(0, 0, 64, 64);
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      rec.stop();
+      await done;
+      const file = new File(chunks, 'clip.webm', {type: 'video/webm'});
+      switchTo(9);
+      await ingestFootage([file]);
+      return {clips: clips.length, duration: clips[0]?.duration,
+              key: clips[0]?.key, screen: !!document.querySelector('#screen')?.src};
+    }''')
+    assert ingest['clips'] == 1 and ingest['duration'] > 0 and ingest['screen'], ingest
     b = create(390, 844)
     if os.environ.get('ELI_SHOTS'):
         b.screenshot(path='/tmp/eli-phone.png',full_page=True)

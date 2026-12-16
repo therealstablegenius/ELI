@@ -1190,6 +1190,7 @@ function seedDemo() {
     for (let s of list) patterns[0][i][s] = s % 4 ? 74 : 100;
 }
 seedDemo();
+let demoActive = true;
 let reversed = new WeakMap();
 function fire(c, i, time, v, custom) {
   let p = custom || pads[i],
@@ -1572,6 +1573,10 @@ function render() {
     .join("");
   if (page === 0)
     h =
+      (demoActive
+        ? row(btn("■ Stop demo • Start producing", "startProduction()", "red")) +
+          "<p>Demo song is loaded. One tap stops it and empties the sequence so you can produce. Undo brings it back.</p>"
+        : "") +
       row(
         sel(
           range(8).map((i) => "Pattern " + (i + 1)),
@@ -2783,6 +2788,7 @@ async function openProject(d) {
   if(settings)({limit,master,velocity,strips,notes,inChannel,fixed}=settings)
   else {limit=16;strips=range(64).map(trackDefaults);notes=range(16).map(i=>36+i)}
   vocals = d.vocals || [];
+  demoActive = false;
   vocalFx = {...defaultVocalFx(), ...(d.vocalFx || {})};
   for (let k in vocalFx) vocalFx[k] = clamp(+vocalFx[k] || 0, 0, 100);
   micGain = clamp(+d.micGain || 100, 25, 200);
@@ -2893,18 +2899,34 @@ function clearSequence() {
   song = [0]; songOn = false;
   pattern = 0; bar = 0; pos = 0;
 }
+// One tap from demo to production: stop playback, empty the sequence
+// (undo restores it), land on the Sequence page ready to record.
+function startProduction() {
+  counting++;
+  stop();
+  let savedLanes = structuredClone(lanes), savedSong = [...song];
+  undo = () => { lanes = savedLanes; patterns = lanes[bank]; song = savedSong; demoActive = true; syncEngine(); render(); };
+  clearSequence();
+  demoActive = false;
+  dirty = true;
+  switchTo(0);
+  syncEngine(); render(); drawTransport();
+  say("Demo stopped • empty sequence • press ● Rec or ▶ Play Start and tap the pads");
+}
 async function clearDemo() {
   if (!confirm("Clear the demo song / sequence? Pads, kit and vocal takes stay.")) return;
   stop();
   let savedLanes = structuredClone(lanes), savedSong = [...song];
   undo = () => { lanes = savedLanes; patterns = lanes[bank]; song = savedSong; syncEngine(); render(); };
   clearSequence();
+  demoActive = false;
   dirty = true; syncEngine(); render();
   say("Sequence cleared • empty pattern, ready to record");
 }
 async function loadDemo() {
   if (!(await confirmDirty("loading the demo song"))) return;
   stop(); clearSequence(); seedDemo();
+  demoActive = true;
   bpm = 94; bars = 1;
   dirty = true; syncEngine(); render();
   say("Demo song loaded • Clear demo empties it");
@@ -2915,6 +2937,7 @@ async function newProject() {
   if (!(await confirmDirty("starting a new project"))) return;
   stop(); backup(); clearSequence();
   vocals = []; clips = []; videoIndex = 0;
+  demoActive = false;
   bpm = 94; swing = 55; bars = 1; beatGain = 85;
   vocalFx = defaultVocalFx();
   projectName = name; cloudBase = null; revision = 0;
@@ -3680,11 +3703,47 @@ async function openCloud(library=''){
   dialog.showModal()
  }catch(e){say('Cloud unavailable • '+e.message)}
 }
-async function browserClip(file,ext){
- if(!/^(mp4|m4v|mov|mkv|webm)$/.test(ext))throw Error("Use MP4 or WebM")
- const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await file.arrayBuffer())),x=>x.toString(16).padStart(2,"0")).join("")+"."+ext
- let v=document.createElement("video");v.src=URL.createObjectURL(file)
- try{await new Promise((resolve,reject)=>{v.onloadedmetadata=resolve;v.onerror=()=>reject(Error("Unsupported video codec"))});if(!Number.isFinite(v.duration))throw Error("Unknown duration");await libraryIO(key,file);return {key,duration:v.duration}}finally{URL.revokeObjectURL(v.src)}
+const clipBlobs = new Map(); // session fallback when IndexedDB refuses a big file
+async function clipKey(file, ext) {
+  // Hash identity + head/tail slices only. Hashing a whole iPhone video
+  // into memory froze or crashed ingest on large clips.
+  let head = await file.slice(0, 1048576).arrayBuffer(),
+    tail = await file.slice(Math.max(0, file.size - 1048576)).arrayBuffer(),
+    meta = new TextEncoder().encode(file.name + "|" + file.size + "|" + file.lastModified),
+    buf = new Uint8Array(meta.length + head.byteLength + tail.byteLength);
+  buf.set(meta); buf.set(new Uint8Array(head), meta.length);
+  buf.set(new Uint8Array(tail), meta.length + head.byteLength);
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf)),
+    (x) => x.toString(16).padStart(2, "0")).join("") + "." + ext;
+}
+function videoDuration(file) {
+  return new Promise((resolve, reject) => {
+    let v = document.createElement("video"),
+      url = URL.createObjectURL(file),
+      done = (fn, value) => { clearTimeout(timer); URL.revokeObjectURL(url); v.removeAttribute("src"); fn(value); },
+      timer = setTimeout(() => done(reject, Error("Video metadata timed out • try a shorter clip or MP4")), 20000);
+    v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.onloadedmetadata = () => {
+      if (Number.isFinite(v.duration) && v.duration > 0) return done(resolve, v.duration);
+      // Some WebM/MOV files report Infinity until seeked.
+      v.ondurationchange = () => {
+        if (Number.isFinite(v.duration) && v.duration > 0) done(resolve, v.duration);
+      };
+      try { v.currentTime = 1e7; } catch { done(reject, Error("Unknown video duration")); }
+    };
+    v.onerror = () => done(reject, Error("Unsupported video codec • export as MP4 (H.264) or WebM"));
+    v.src = url;
+    v.load();
+  });
+}
+async function browserClip(file, ext) {
+  if (!/^(mp4|m4v|mov|mkv|webm)$/.test(ext)) throw Error("Use MP4, MOV, M4V, MKV or WebM");
+  let duration = await videoDuration(file),
+    key = await clipKey(file, ext);
+  clipBlobs.set(key, file);
+  try { await libraryIO(key, file); }
+  catch { say("Clip added for this session • too large to store in this browser"); }
+  return { key, duration };
 }
 async function webMovie(){
  if(!clips.length)return say("Add footage first")
@@ -3692,7 +3751,7 @@ async function webMovie(){
  try{
  const list=clips.map(c=>({...c})),dur=list.reduce((s,c)=>s+c.duration,0)
  say("Preparing mix…");let music=await renderAudio(dur)
- let sources=await Promise.all(list.map(async c=>{let blob=await libraryIO(c.key);if(!blob)throw Error("Reimport original footage on this device");return blob}))
+ let sources=await Promise.all(list.map(async c=>{let blob=clipBlobs.get(c.key)||await libraryIO(c.key);if(!blob)throw Error("Reimport original footage on this device");return blob}))
  stage=document.createElement("canvas");stage.width=1280;stage.height=720
  let dc=stage.getContext("2d"),stream=stage.captureStream(30)
  dest=ctx.createMediaStreamDestination();stream.addTrack(dest.stream.getAudioTracks()[0])
@@ -3718,7 +3777,7 @@ function movie() {
   let c = clips[videoIndex];
   return (
     row(
-      btn("Add footage", "footage()"),
+      btn("＋ Add footage", "footage()", "on"),
       btn(local?"MP4 mix":"WebM mix",local?"exportMovie()":"webMovie()","on"),
       btn("Blueback EDL", "edl()"),
     ) +
@@ -3749,7 +3808,7 @@ function movie() {
         "s / " +
         ((c.duration * bpm) / 60).toFixed(2) +
         " beats • Tap clip to load its silent proxy. Exports replace camera audio with your beat and vocals.</p>"
-      : "<p>Import local MP4, MOV, M4V, MKV or WebM. Use short clips for browser editing.</p>")
+      : "<p>No footage yet. Tap Add footage (or drop video files here) — MP4, MOV, M4V, MKV or WebM from this device. iPhone MOV works; short clips edit fastest.</p>")
   );
 }
 async function upload(blob, ext) {
@@ -3764,24 +3823,40 @@ async function upload(blob, ext) {
   if (!r.ok) throw Error(await r.text());
   return r.json();
 }
+async function ingestFootage(files) {
+  let added = 0, failed = [];
+  for (let item of files) {
+    try {
+      say("Importing " + item.name + "…");
+      let ext = (item.name.split(".").pop() || "").toLowerCase();
+      if (!/^(mp4|m4v|mov|mkv|webm)$/.test(ext))
+        ext = item.type.includes("quicktime") ? "mov" : item.type.includes("webm") ? "webm" : "mp4";
+      let r = await (local ? upload : browserClip)(item, ext);
+      clips.push({ ...r, start: 0, limit: r.duration });
+      dirty = true; added++;
+      render();
+    } catch (e) {
+      failed.push(item.name + ": " + e.message);
+    }
+  }
+  if (added) await selectVideo(clips.length - 1);
+  say(added
+    ? "Added " + added + " clip" + (added > 1 ? "s" : "") + (failed.length ? " • failed: " + failed.join("; ") : "")
+    : "No clips added • " + (failed.join("; ") || "no files chosen"));
+}
+document.addEventListener("dragover", (e) => { if (page === 9) e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  if (page !== 9) return;
+  e.preventDefault();
+  let files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|m4v|mkv|webm)$/i.test(f.name));
+  if (files.length) ingestFootage(files);
+});
 function footage() {
   let f = $("picker");
   f.multiple = true;
   f.value = "";
-  f.accept = "video/*";
-  f.onchange = async () => {
-    try {
-      for (let item of f.files) {
-        say("Copying " + item.name);
-        let r = await (local?upload:browserClip)(item, item.name.split(".").pop().toLowerCase());
-        clips.push({ ...r, start: 0, limit: r.duration });
-        dirty = true;
-      }
-      if (clips.length) selectVideo(clips.length - 1);
-    } catch (e) {
-      say(e.message);
-    }
-  };
+  f.accept = "video/*,.mp4,.mov,.m4v,.mkv,.webm";
+  f.onchange = () => ingestFootage([...f.files]);
   f.click();
 }
 async function selectVideo(i) {
@@ -3799,8 +3874,11 @@ async function selectVideo(i) {
         if (t.ok && /^video\//.test(t.headers.get("Content-Type") || "")) url = u;
         await t.body?.cancel();
       } catch {}
+    if (!url && clipBlobs.has(clips[i].key)) url = URL.createObjectURL(clipBlobs.get(clips[i].key));
     if (!url) {
-      let r = !local?new Response(await libraryIO(clips[i].key)):await fetch("/proxy", {
+      let stored = !local ? await libraryIO(clips[i].key) : null;
+      if (!local && !stored) throw Error("Clip file not on this device • add the footage again");
+      let r = !local?new Response(stored):await fetch("/proxy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: projectName, key: clips[i].key }),
@@ -3812,9 +3890,10 @@ async function selectVideo(i) {
     proxyURL = url;
     if ($("screen")) {
       $("screen").src = proxyURL;
+      $("screen").load();
       $("screen").currentTime = clips[i].start;
     }
-    say("Proxy ready");
+    say("Clip ready • " + clips[i].duration.toFixed(2) + "s");
   } catch (e) {
     say(e.message);
   }
