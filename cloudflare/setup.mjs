@@ -206,13 +206,16 @@ async function setupProducts() {
 
 async function main([command, target, ...extra]) {
   const isSupport = ['key','revoke'].includes(command)
-  if (extra.length || (!isSupport && target) || ![undefined,'billing','key','revoke','products'].includes(command))
-    throw new SetupError('Use setup.mjs [billing|products|key <customer ID or email>|revoke <customer ID>]. Never pass secrets as arguments.')
+  if (extra.length || (!isSupport && target) || ![undefined,'billing','key','revoke','products','cloud'].includes(command))
+    throw new SetupError('Use setup.mjs [billing|products|cloud|key <customer ID or email>|revoke <customer ID>]. Never pass secrets as arguments.')
   if (isSupport) return support(target || await ask('Customer ID or email: '), command)
+  if (command === 'cloud' && !existsSync(new URL('./cloud.mjs',import.meta.url)))
+    throw new SetupError('Cloud project setup is not included in this copy. Get the complete release containing cloud.mjs, then run node setup.mjs cloud again.')
   if (!existsSync('public/index.html')) throw new SetupError('Extract the entire Cloudflare package or run npm run build first.')
   exec(['deploy','--dry-run'])
   if (!process.env.CLOUDFLARE_API_TOKEN) exec(['login'])
   exec(['whoami'])
+  if (command === 'cloud') return (await import('./cloud.mjs')).setupCloud({ask,exec,SetupError})
   if (command === 'products') return setupProducts()
   if (command === 'billing') {
     if (await ask('Connect Stripe to the deployed Worker? Type CONNECT to proceed: ') === 'CONNECT') {
