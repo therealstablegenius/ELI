@@ -111,17 +111,16 @@
     let best = -1,
       score = Infinity;
     const mag = (j) => Math.abs(a[j]) + (b === a ? Math.abs(a[j]) : Math.abs(b[j]));
+    // A candidate is any sample where either channel (or their sum) changes
+    // sign; score is the combined magnitude at the closer side of the crossing.
+    const cross = (c, j) => (c[j - 1] <= 0 && c[j] > 0 ? 1 : c[j - 1] >= 0 && c[j] < 0 ? -1 : c[j] === 0 ? 1 : 0);
     for (let j = lo; j <= hi; j++) {
-      const m0 = a[j - 1] + b[j - 1],
-        m1 = a[j] + b[j];
-      const rising = m0 <= 0 && m1 > 0,
-        falling = m0 >= 0 && m1 < 0,
-        exact = m1 === 0 && mag(j) === 0;
-      if (!rising && !falling && !exact) continue;
-      // candidate is whichever of j-1 / j sits closer to zero
+      const mid = (a[j - 1] + b[j - 1] <= 0 && a[j] + b[j] > 0) ? 1 : (a[j - 1] + b[j - 1] >= 0 && a[j] + b[j] < 0) ? -1 : 0,
+        dir = mid || cross(a, j) || cross(b, j);
+      if (!dir) continue;
       let k = j;
       if (j - 1 >= lo && mag(j - 1) < mag(j)) k = j - 1;
-      const s = mag(k) * (rising || exact ? 1 : 1.5) + (Math.abs(k - idx) / (back + fwd + 1)) * 1e-6;
+      const s = mag(k) * (dir > 0 ? 1 : 1.25) + (Math.abs(k - idx) / (back + fwd + 1)) * 1e-6;
       if (s < score) (score = s), (best = k);
     }
     if (best < 0) return { index: idx, snapped: false, magnitude: idx < n ? mag(idx) : 0 };
@@ -153,10 +152,42 @@
       if (k < idx) lo = Math.max(lo, k + guard);
       else if (k > idx) hi = Math.min(hi, k - guard);
     }
-    const r = snapZero(channels, idx, { back, fwd, lo, hi });
-    return { ...r, fraction: r.snapped ? fractionOf(r.index, n) : x, original: idx };
+    const at = o.refine ? Math.min(hi, Math.max(lo, refineOnset(channels, sampleRate, idx))) : idx,
+      r = snapZero(channels, at, { back, fwd, lo, hi });
+    return { ...r, fraction: r.snapped || at !== idx ? fractionOf(r.index, n) : x, original: idx, onset: at };
   }
 
+  // Refine a 10 ms detector frame to the transient start: first 1 ms window
+  // (hop 0.5 ms) in [i - 10 ms, i + 10 ms] whose differentiated level passes
+  // 25% of the way from the quietest earlier window to the peak.
+  function refineOnset(channels, sampleRate, idx) {
+    const a = channels[0],
+      b = channels[1] || a,
+      w = Math.max(8, Math.round(sampleRate / 1000)),
+      hop = w >> 1,
+      frame = Math.round(sampleRate * 0.01),
+      from = Math.max(0, idx - frame),
+      to = Math.min(a.length - w, idx + frame),
+      e = [];
+    for (let k = from; k <= to; k += hop) {
+      let s = 0;
+      // first difference: emphasises the attack over sustained low end
+      for (let i = Math.max(1, k); i < k + w; i++) {
+        const da = a[i] - a[i - 1],
+          db = b[i] - b[i - 1];
+        s += da * da + db * db;
+      }
+      e.push(Math.sqrt(s / w));
+    }
+    if (e.length < 3) return idx;
+    let peak = 0,
+      at = 0;
+    for (let k = 0; k < e.length; k++) if (e[k] > peak) (peak = e[k]), (at = k);
+    const base = Math.min(...e.slice(0, Math.max(1, at))),
+      gate = base + 0.25 * (peak - base);
+    for (let k = 0; k <= at; k++) if (e[k] > gate) return from + Math.max(0, k - 1) * hop + hop;
+    return idx;
+  }
   // ---- onset detection (same algorithm as ELI's original autoCut) ---------
   // Returns candidate fractions strongest first: [[strength, fraction], ...].
   function onsets(channel, sampleRate, sensitivity, gapMs) {
@@ -202,7 +233,7 @@
       if (!cuts.every((y) => Math.abs(y - x0) * dur >= gap / 1000)) continue;
       let x = x0;
       if (o.snap !== false) {
-        const r = snapCut(ch, sr, x0, cuts, o);
+        const r = snapCut(ch, sr, x0, cuts, { refine: true, ...o });
         x = r.fraction;
         snapped += r.snapped;
       }
@@ -294,7 +325,7 @@
     rng, tpdf,
     ticksToSamplesExact, ticksToSamples, samplesToTicks, samplesToSeconds, secondsToSamples,
     fpsRational, framesToSamples, samplesToFrames, ticksToFrames,
-    snapZero, fractionOf, snapCut, onsets, accept, chopBuffer,
+    snapZero, fractionOf, snapCut, refineOnset, onsets, accept, chopBuffer,
     fadeIn, fadeOut, peakOf, dbfs, meterStep, xcorrLag, clickTrain,
   };
   if (typeof module === "object" && module.exports) module.exports = api;

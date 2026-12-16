@@ -326,6 +326,9 @@ def webhook():
 
 
 if __name__ == "__main__":
-    from waitress import serve
+    import sys
+    from core.startup import run
 
-    serve(app, host="127.0.0.1", port=8754, max_request_body_size=85 * 1024**2)
+    raise SystemExit(
+        run(sys.argv[1:], default_mode="hosted", hosted_module=sys.modules[__name__])
+    )
