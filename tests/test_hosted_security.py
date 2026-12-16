@@ -46,6 +46,7 @@ class HostedTestBase(unittest.TestCase):
             "ELI_TEAM_QUOTA_BYTES",
             "ELI_TEAM_MAX_CONCURRENT",
             "ELI_TEAM_MAX_QUEUED",
+            "ELI_GLOBAL_MAX_INFLIGHT",
             "ELI_TEAM_QUEUE_TIMEOUT",
         ):
             os.environ.pop(k, None)
@@ -588,6 +589,53 @@ class TestSessionsLimitsAndIsolation(HostedTestBase):
             release.set()
             t.join(timeout=5)
         self.assertEqual(res_first.get("status"), 200)
+
+        # Default settings (max_concurrent=2, max_queued=0, global=3):
+        # saturating Team 1 immediately rejects Team 1's 3rd save with 429
+        # while Team 2 still completes without waiting.
+        os.environ.pop("ELI_TEAM_MAX_CONCURRENT", None)
+        os.environ.pop("ELI_TEAM_MAX_QUEUED", None)
+        both_in = threading.Barrier(3, timeout=5)
+        release2 = threading.Event()
+        team1_statuses = []
+        real_transition = hosted.transition
+
+        def hold_team1(folder, exp, actor, writer):
+            if folder.parent.name == team1:
+                both_in.wait()
+                release2.wait(timeout=5)
+            return real_transition(folder, exp, actor, writer)
+
+        def save_t1(proj):
+            r = c1.post(
+                f"/studio/{team1}/{proj}/save",
+                json={"expected": 0, "state": state},
+                headers=self.headers,
+            )
+            team1_statuses.append(r.status_code)
+
+        with mock.patch.object(hosted, "transition", side_effect=hold_team1):
+            ta = threading.Thread(target=save_t1, args=("SatA",))
+            tb = threading.Thread(target=save_t1, args=("SatB",))
+            ta.start()
+            tb.start()
+            both_in.wait()
+            r_t1_third = c1.post(
+                f"/studio/{team1}/SatC/save",
+                json={"expected": 0, "state": state},
+                headers=self.headers,
+            )
+            self.assertEqual(r_t1_third.status_code, 429)
+            r_t2 = c2.post(
+                f"/studio/{team2}/SatOther/save",
+                json={"expected": 0, "state": state},
+                headers=self.headers,
+            )
+            self.assertEqual(r_t2.status_code, 200)
+            release2.set()
+            ta.join(timeout=5)
+            tb.join(timeout=5)
+        self.assertEqual(team1_statuses, [200, 200])
 
     def test_body_size_caps_and_path_traversal(self):
         c, team_id, _ = self._register("capuser")
