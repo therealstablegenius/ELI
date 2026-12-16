@@ -192,6 +192,10 @@ def put(folder, data):
 
 
 def encode(d):
+    """The one canonical JSON used for every content hash and ledger record:
+    sorted keys, compact separators, ASCII-escaped (so the bytes are also
+    valid UTF-8), NaN/Infinity refused, floats as Python's shortest
+    round-trip repr, bools distinct from numbers."""
     return json.dumps(
         d, sort_keys=True, allow_nan=False, separators=(",", ":")
     ).encode()
