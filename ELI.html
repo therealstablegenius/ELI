@@ -3059,7 +3059,7 @@ async function renderAudio(seconds) {
       let node = new AudioWorkletNode(c, "pulse53", { outputChannelCount: [2] }),
         g = c.createGain();
       g.gain.value = beatGain / 100;
-      node.connect(g).connect(c.destination);
+      node.connect(g).connect(window.ELIPlugins?.printTarget?.(c)||c.destination);
       node.port.onmessage = ({ data }) => { if (data && data.started != null && started == null) started = data.started; };
       syncEngine(node, []);
       node.port.postMessage({ start: true, notifyStart: true });
