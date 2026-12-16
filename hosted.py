@@ -87,6 +87,8 @@ class _TeamComputeLimiter:
                 self._global_active += 1
                 return "acquired"
             if state["queued"] >= max_queued:
+                if state["active"] == 0 and state["queued"] == 0:
+                    self._teams.pop(team_id, None)
                 return "rejected"
             state["queued"] += 1
             deadline = time.monotonic() + timeout
