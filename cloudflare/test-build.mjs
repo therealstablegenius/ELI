@@ -96,6 +96,17 @@ try {
   const html1 = readFileSync(join(pub1, 'index.html'), 'utf8')
   assert.ok(html1.includes('<meta name=eli-cloud content=1>'), 'Missing eli-cloud meta tag')
 
+  // Verify injected window.__ELI_ASSETS__ map parses cleanly and every value exists in public/.
+  const mapMatch = html1.match(/<meta name=eli-cloud content=1><script>window\.__ELI_ASSETS__=(\{[^<]+\});<\/script>/)
+  assert.ok(mapMatch, 'Missing injected window.__ELI_ASSETS__ map right after eli-cloud meta')
+  const injectedMap = JSON.parse(mapMatch[1])
+  assert.ok(Object.keys(injectedMap).length >= 5, 'Expected at least 5 entries in window.__ELI_ASSETS__')
+  for (const [key, val] of Object.entries(injectedMap)) {
+    assert.ok(!key.startsWith('assets/'), `Manifest key should be relative to assets/: ${key}`)
+    assert.match(val, /^assets\/.+\.[0-9a-f]{8}\.[a-z0-9]+$/i, `Manifest value not hashed: ${key} -> ${val}`)
+    assert.ok(existsSync(join(pub1, ...val.split('/'))), `Manifest target missing on disk: ${val}`)
+  }
+
   // Every asset reference in index.html must be hashed and exist in public/.
   const refs = html1.match(/assets\/[A-Za-z0-9_./-]+/g) || []
   assert.ok(refs.length >= 5, `Expected at least 5 rewritten asset refs, found ${refs.length}`)
@@ -131,7 +142,8 @@ try {
     assert.ok(pp.includes(needed), `Permissions-Policy missing ${needed}: ${pp}`)
   }
 
-  const csp = globalHdrs.get('Content-Security-Policy-Report-Only') || globalHdrs.get('Content-Security-Policy') || ''
+  const csp = globalHdrs.get('Content-Security-Policy') || ''
+  assert.ok(csp, 'Missing enforced Content-Security-Policy header')
   for (const directive of ["default-src 'self'", "script-src 'self' 'unsafe-inline' blob:", "worker-src 'self' blob:", "style-src 'self' 'unsafe-inline'", "base-uri 'none'", "frame-ancestors 'none'"]) {
     assert.ok(csp.includes(directive), `CSP missing ${directive}: ${csp}`)
   }
@@ -164,14 +176,14 @@ try {
   const packagedRes = build(cf1)
   assert.equal(packagedRes.mode, 'packaged')
 
-  // 4. Studio UI lazy-loaded ASSETS object format works cleanly.
+  // 4. Studio UI lazy-loaded ASSETS object + eliAsset() fallback in ELI.html works cleanly.
   const workLazy = join(tmpRoot, 'lazy')
   const cfLazy = join(workLazy, 'cloudflare')
   mkdirSync(cfLazy, { recursive: true })
   seedAssets(join(workLazy, 'assets'))
   writeFileSync(
     join(workLazy, 'ELI.html'),
-    "<!doctype html><meta charset=utf-8><script>const ASSETS={fflate:'assets/fflate.js',panels:['assets/panel0.webp','assets/panel1.webp','assets/panel2.webp','assets/panel3.webp']};</script>",
+    "<!doctype html><meta charset=utf-8><script>function eliAsset(n){const k=n.replace(/^assets\\//,'');return window.__ELI_ASSETS__?.[n]||window.__ELI_ASSETS__?.[k]||'assets/'+k}const ASSETS={fflate:'assets/fflate.js',panels:['assets/panel0.webp','assets/panel1.webp','assets/panel2.webp','assets/panel3.webp']};</script>",
   )
   build(cfLazy)
   const lazyHtml = readFileSync(join(cfLazy, 'public', 'index.html'), 'utf8')
@@ -198,7 +210,9 @@ try {
   mkdirSync(cfBadDyn, { recursive: true })
   seedAssets(join(workBadDyn, 'assets'))
   writeFileSync(join(workBadDyn, 'ELI.html'), "<!doctype html><meta charset=utf-8><script>const p='assets/img'+n+'.png'</script>")
-  assert.throws(() => build(cfBadDyn), /unsupported dynamic assets\//)
+  assert.throws(() => build(cfBadDyn), /use eliAsset\(\)/)
+  writeFileSync(join(workBadDyn, 'ELI.html'), "<!doctype html><meta charset=utf-8><script>const p=`assets/${n}.js`</script>")
+  assert.throws(() => build(cfBadDyn), /use eliAsset\(\)/)
 
   const workBadFile = join(tmpRoot, 'bad-file')
   const cfBadFile = join(workBadFile, 'cloudflare')
@@ -241,8 +255,8 @@ try {
   }
   const paidHtml = readFileSync(join(cfPaid, 'public', 'index.html'), 'utf8')
   assert.equal(paidHtml.includes(paidMarker), false, 'Paid studio marker leaked into public/index.html')
-  assert.ok(paidHtml.includes('window.__ELI_ASSETS__='), 'Missing __ELI_ASSETS__ manifest injection')
-  assert.ok(paidHtml.includes('window.eliAsset='), 'Missing eliAsset helper injection')
+  assert.ok(paidHtml.includes('<meta name=eli-cloud content=1><script>window.__ELI_ASSETS__='), 'Missing __ELI_ASSETS__ manifest injection right after eli-cloud meta')
+  assert.equal(paidHtml.includes('window.eliAsset='), false, 'build.mjs must not redefine eliAsset (defined in ELI.html)')
 
   // Verify studio-pack.json is copied next to worker.mjs and bundled by Wrangler dry run.
   const copiedPackPath = join(cfPaid, 'studio-pack.json')
