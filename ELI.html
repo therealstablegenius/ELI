@@ -105,7 +105,7 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}button,select,input
 </div></article>
 <div class=rail><button onclick="nudge(-1)">−</button><output id=tempo>94 BPM</output><button onclick="nudge(1)">+</button><button onclick="tapTempo()">Tap</button><button onclick="switchTo(10)">Monitor</button></div></div>
 <div id=deck><div id=banks><select id=trk aria-label="Active track" onchange="choose(+this.value)"></select><button onclick="switchTo(11)">Tracks</button><label>HIT <b id=velnum></b><input id=vel aria-label="Pad velocity" type=range min=1 max=127 oninput="velocity=+this.value;$('velnum').textContent=velocity"></label><label>MASTER <b id=levelnum></b><input id=level aria-label="Master boost" type=range min=-24 max=12 oninput="master=+this.value;$('levelnum').textContent=master+' dB';syncEngine()"></label></div><div id=pads></div></div></section>
-<footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span id=badges role=group aria-label="Status"></span><span><img src="assets/hrm-logo.png" alt="" width="20" height="15" style="vertical-align:middle;border-radius:50%"> HOWARD RICE MEDIA　/　01 · HRM logo by DJ Icey Roc (Sean Raspberry)</span></footer>
+<footer><output id=msg role=status>Tap a pad to hear it • Play starts the beat • Overdub records your hits</output><span id=badges role=group aria-label="Status"></span><span><img src="assets/hrm-logo.png" alt="" width="20" height="15" style="vertical-align:middle;border-radius:50%"> HOWARD RICE MEDIA　/　01 · HRM logo by Sean Icyroc Raspberry</span></footer>
 <input hidden type=file id=picker></main>
 <script type="text/plain" id=capture>
 // Lossless capture worklet: raw float PCM with the context frame of each
