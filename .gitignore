@@ -55,3 +55,5 @@ receipts/
 .DS_Store
 Thumbs.db
 cloudflare/wrangler.cloud.jsonc
+
+!assets/hrm-logo-reveal.mp4
