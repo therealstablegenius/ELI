@@ -472,7 +472,16 @@ async function webhook(req, api, env) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname
-    if (!path.startsWith('/api/')) return env.ASSETS.fetch(req)
+    if (!path.startsWith('/api/')) {
+      const res = await env.ASSETS.fetch(req)
+      const types = {'.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.mp4':'video/mp4','.txt':'text/plain; charset=utf-8','.woff2':'font/woff2'}
+      const ext = path.slice(path.lastIndexOf('.')).toLowerCase()
+      if (types[ext] && res.headers.get('content-type') !== types[ext]) {
+        const headers = new Headers(res.headers); headers.set('Content-Type', types[ext]); headers.delete('Content-Disposition')
+        return new Response(res.body, {status: res.status, statusText: res.statusText, headers})
+      }
+      return res
+    }
     const ready = !!(env.ELI_STRIPE_KEY && env.ELI_STRIPE_PRICE)
     const disabled = () => error('Billing disabled',503)
     const post = req.method === 'POST'
